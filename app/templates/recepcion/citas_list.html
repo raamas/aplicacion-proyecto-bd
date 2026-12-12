@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Citas - Recepción{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h3 mb-0">Citas</h1>
+  <div class="d-flex gap-2">
+    <a class="btn btn-primary" href="{{ url_for('recepcion.cita_agendar') }}">Agendar cita</a>
+    <a class="btn btn-outline-primary" href="{{ url_for('recepcion.cita_turno') }}">Asignar turno sin cita</a>
+  </div>
+</div>
+
+<form class="row g-2 mb-3" method="get">
+  <div class="col-md-3">
+    <input type="date" class="form-control" name="fecha" value="{{ filtros.fecha or '' }}">
+  </div>
+  <div class="col-md-3">
+    <select class="form-select" name="estado">
+      <option value="">Todos los estados</option>
+      {% for e in ['agendada','en_curso','atendida','facturada','cancelada'] %}
+      <option value="{{ e }}" {% if filtros.estado==e %}selected{% endif %}>{{ e }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="col-auto"><button class="btn btn-outline-secondary">Filtrar</button></div>
+  <div class="col-auto"><a class="btn btn-outline-light border" href="{{ url_for('recepcion.citas_list') }}">Limpiar</a></div>
+</form>
+
+<div class="card shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-hover mb-0 align-middle">
+      <thead class="table-light">
+        <tr><th>ID</th><th>Fecha</th><th>Hora</th><th>Paciente</th><th>Médico</th><th>Tipo</th><th>Estado</th><th>Acciones</th></tr>
+      </thead>
+      <tbody>
+        {% for c in citas %}
+        <tr>
+          <td>{{ c.id }}</td>
+          <td>{{ c.fecha }}</td>
+          <td>{{ c.hora }}</td>
+          <td>{{ c.paciente_nombre }}</td>
+          <td>{{ c.medico_nombre }}</td>
+          <td>{{ c.tipo_consulta }} {% if c.es_turno %}<span class="badge text-bg-info">turno</span>{% endif %}</td>
+          <td><span class="badge text-bg-{{ 'secondary' if c.estado=='agendada' else 'primary' if c.estado=='en_curso' else 'success' if c.estado in ['atendida','facturada'] else 'danger' }}">{{ c.estado }}</span></td>
+          <td>
+            <div class="d-flex flex-wrap gap-1">
+              {% if c.estado == 'agendada' %}
+              <form method="post" action="{{ url_for('recepcion.cita_llegada', cita_id=c.id) }}">
+                <button class="btn btn-sm btn-outline-primary">Llegada</button>
+              </form>
+              {% endif %}
+              {% if c.estado in ['agendada','en_curso'] %}
+              <form method="post" action="{{ url_for('recepcion.cita_atendida', cita_id=c.id) }}">
+                <button class="btn btn-sm btn-outline-success">Atendida</button>
+              </form>
+              {% endif %}
+              {% if c.estado not in ['cancelada','facturada'] %}
+              <form method="post" action="{{ url_for('recepcion.cita_cancelar', cita_id=c.id) }}" onsubmit="return confirm('¿Cancelar esta cita?');">
+                <button class="btn btn-sm btn-outline-danger">Cancelar</button>
+              </form>
+              {% endif %}
+              <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('recepcion.cita_cargos', cita_id=c.id) }}">Cargos</a>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="text-center text-muted py-4">No hay citas.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Descuentos - Admin{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h3 mb-0">Descuentos / Beneficios</h1>
+  <a class="btn btn-primary" href="{{ url_for('admin.descuento_form') }}">Nuevo</a>
+</div>
+<div class="card shadow-sm"><div class="table-responsive">
+<table class="table table-hover mb-0">
+  <thead class="table-light"><tr><th>ID</th><th>Nombre</th><th>%</th><th>Categoría aplicable</th><th>Activo</th><th></th></tr></thead>
+  <tbody>
+  {% for it in items %}
+    <tr>
+      <td>{{ it.id }}</td><td>{{ it.nombre }}</td><td>{{ it.porcentaje }}%</td><td>{{ it.categoria_aplicable }}</td><td>{{ 'Sí' if it.activo else 'No' }}</td>
+      <td class="d-flex gap-1">
+        <a class="btn btn-sm btn-outline-primary" href="{{ url_for('admin.descuento_form', item_id=it.id) }}">Editar</a>
+        <form method="post" action="{{ url_for('admin.descuento_eliminar', item_id=it.id) }}" onsubmit="return confirm('¿Eliminar?');"><button class="btn btn-sm btn-outline-danger">Eliminar</button></form>
+      </td>
+    </tr>
+  {% else %}<tr><td colspan="6" class="text-muted text-center py-3">Sin registros.</td></tr>{% endfor %}
+  </tbody>
+</table></div></div>
+{% endblock %}

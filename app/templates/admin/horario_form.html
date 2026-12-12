@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Horario - Admin{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">{{ 'Editar' if item_id else 'Nuevo' }} horario</h1>
+<div class="card shadow-sm"><div class="card-body">
+<form method="post" class="row g-3">
+  <div class="col-md-6">
+    <label class="form-label">Médico *</label>
+    <select class="form-select" name="medico_id" required>
+      <option value="">Seleccione...</option>
+      {% for m in medicos %}<option value="{{ m.id }}" {% if item.medico_id==m.id %}selected{% endif %}>{{ m.nombre }} {{ m.apellido }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="col-md-6">
+    <label class="form-label">Día de la semana *</label>
+    <select class="form-select" name="dia_semana" required>
+      {% set dias = ['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'] %}
+      {% for i in range(7) %}<option value="{{ i }}" {% if item.dia_semana is defined and item.dia_semana==i %}selected{% endif %}>{{ dias[i] }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="col-md-3"><label class="form-label">Hora inicio *</label><input type="time" class="form-control" name="hora_inicio" value="{{ item.hora_inicio or '' }}" required></div>
+  <div class="col-md-3"><label class="form-label">Hora fin *</label><input type="time" class="form-control" name="hora_fin" value="{{ item.hora_fin or '' }}" required></div>
+  <div class="col-12"><button class="btn btn-primary">Guardar</button> <a class="btn btn-outline-secondary" href="{{ url_for('admin.horarios_list') }}">Cancelar</a></div>
+</form></div></div>
+{% endblock %}

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Tasa de cancelación - Dirección{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Tasa de cancelación</h1>
+<div class="card shadow-sm mb-3"><div class="card-body">
+<form method="get" class="row g-3">
+  <div class="col-md-3"><label class="form-label">Desde</label><input type="date" class="form-control" name="fecha_desde" value="{{ fecha_desde or '' }}"></div>
+  <div class="col-md-3"><label class="form-label">Hasta</label><input type="date" class="form-control" name="fecha_hasta" value="{{ fecha_hasta or '' }}"></div>
+  <div class="col-md-2 d-flex align-items-end"><button class="btn btn-primary">Consultar</button></div>
+</form>
+</div></div>
+
+<div class="row g-3">
+  <div class="col-md-4">
+    <div class="card shadow-sm card-stat" style="border-left-color:#dc3545;">
+      <div class="card-body">
+        <div class="text-muted small">Tasa de cancelación</div>
+        <div class="h3 mb-0">{{ reporte.tasa_porcentaje }}%</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card shadow-sm">
+      <div class="card-body">
+        <div class="text-muted small">Citas canceladas</div>
+        <div class="h3 mb-0">{{ reporte.canceladas }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card shadow-sm">
+      <div class="card-body">
+        <div class="text-muted small">Total de citas</div>
+        <div class="h3 mb-0">{{ reporte.total_citas }}</div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

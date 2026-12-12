@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Dirección - Salud Vital{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Panel de dirección</h1>
+<p class="text-muted">Indicadores y consultas gerenciales.</p>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="card shadow-sm card-stat">
+      <div class="card-body">
+        <div class="text-muted small">Tasa de cancelación (global)</div>
+        <div class="h4 mb-0">{{ tasa.tasa_porcentaje }}%</div>
+        <div class="small text-muted">{{ tasa.canceladas }} de {{ tasa.total_citas }} citas</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card shadow-sm card-stat" style="border-left-color:#198754;">
+      <div class="card-body">
+        <div class="text-muted small">Ingresos por servicios ({{ hoy.year }}-{{ '%02d'|format(hoy.month) }})</div>
+        <div class="h4 mb-0">${{ '%.0f'|format(ingresos.total) }}</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3">
+  {% set links = [
+    ('Citas por paciente', 'Filtrar por fecha y estado', url_for('direccion.citas_paciente'), 'bi-people'),
+    ('Ingresos por servicios', 'Mensual por servicios adicionales', url_for('direccion.ingresos_servicios'), 'bi-graph-up'),
+    ('Ocupación de médicos', 'Citas por médico en un periodo', url_for('direccion.ocupacion_medicos'), 'bi-person-lines-fill'),
+    ('Servicios más solicitados', 'Ranking de servicios', url_for('direccion.servicios_solicitados'), 'bi-bar-chart'),
+    ('Tasa de cancelación', 'Detalle por periodo', url_for('direccion.tasa_cancelacion'), 'bi-x-circle'),
+    ('Servicios y especialidades', 'Catálogo de referencia', url_for('direccion.servicios'), 'bi-list-ul'),
+  ] %}
+  {% for title, desc, href, icon in links %}
+  <div class="col-md-4">
+    <a class="text-decoration-none" href="{{ href }}">
+      <div class="card shadow-sm h-100">
+        <div class="card-body">
+          <div class="text-primary mb-2"><i class="bi {{ icon }} fs-4"></i></div>
+          <div class="fw-semibold text-dark">{{ title }}</div>
+          <div class="small text-muted">{{ desc }}</div>
+        </div>
+      </div>
+    </a>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

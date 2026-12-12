@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Recepción - Salud Vital{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div>
+    <h1 class="h3 mb-0">Panel de recepción</h1>
+    <p class="text-muted mb-0">Resumen del día {{ hoy }}</p>
+  </div>
+  <div class="d-flex gap-2">
+    <a class="btn btn-primary" href="{{ url_for('recepcion.cita_agendar') }}"><i class="bi bi-calendar-plus"></i> Agendar cita</a>
+    <a class="btn btn-outline-primary" href="{{ url_for('recepcion.cita_turno') }}"><i class="bi bi-person-plus"></i> Asignar turno</a>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="card card-stat shadow-sm">
+      <div class="card-body">
+        <div class="text-muted small">Citas de hoy</div>
+        <div class="h4 mb-0">{{ citas_hoy|length }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card card-stat shadow-sm" style="border-left-color:#198754;">
+      <div class="card-body">
+        <div class="text-muted small">En curso</div>
+        <div class="h4 mb-0">{{ citas_hoy|selectattr('estado','equalto','en_curso')|list|length }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card card-stat shadow-sm" style="border-left-color:#dc3545;">
+      <div class="card-body">
+        <div class="text-muted small">Canceladas hoy</div>
+        <div class="h4 mb-0">{{ citas_hoy|selectattr('estado','equalto','cancelada')|list|length }}</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card shadow-sm">
+  <div class="card-header bg-white d-flex justify-content-between align-items-center">
+    <span class="fw-semibold">Citas de hoy</span>
+    <a href="{{ url_for('recepcion.citas_list', fecha=hoy) }}" class="btn btn-sm btn-outline-secondary">Ver todas</a>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Hora</th><th>Paciente</th><th>Médico</th><th>Tipo</th><th>Estado</th><th>Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in citas_hoy %}
+        <tr>
+          <td>{{ c.hora }}</td>
+          <td>{{ c.paciente_nombre }}</td>
+          <td>{{ c.medico_nombre }}</td>
+          <td>{{ c.tipo_consulta }}</td>
+          <td>
+            <span class="badge text-bg-{{ 'secondary' if c.estado=='agendada' else 'primary' if c.estado=='en_curso' else 'success' if c.estado in ['atendida','facturada'] else 'danger' }}">{{ c.estado }}</span>
+            {% if c.es_turno %}<span class="badge text-bg-info">turno</span>{% endif %}
+          </td>
+          <td class="d-flex gap-1">
+            {% if c.estado == 'agendada' %}
+            <form method="post" action="{{ url_for('recepcion.cita_llegada', cita_id=c.id) }}">
+              <button class="btn btn-sm btn-outline-primary" title="Registrar llegada">Llegada</button>
+            </form>
+            {% endif %}
+            {% if c.estado in ['agendada','en_curso'] %}
+            <form method="post" action="{{ url_for('recepcion.cita_atendida', cita_id=c.id) }}">
+              <button class="btn btn-sm btn-outline-success">Atendida</button>
+            </form>
+            {% endif %}
+            <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('recepcion.cita_cargos', cita_id=c.id) }}">Cargos</a>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="text-muted text-center py-4">No hay citas registradas para hoy.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Factura #{{ factura.id }} - Recepción{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h3 mb-0">Factura #{{ factura.id }}</h1>
+  <a class="btn btn-outline-secondary" href="{{ url_for('recepcion.facturacion') }}">Volver</a>
+</div>
+<div class="card shadow-sm mb-3">
+  <div class="card-body">
+    <div class="row">
+      <div class="col-md-6">
+        <p class="mb-1"><strong>Paciente:</strong> {{ factura.paciente_nombre }}</p>
+        <p class="mb-1"><strong>Cita:</strong> #{{ factura.cita_id }}</p>
+        <p class="mb-1"><strong>Fecha:</strong> {{ factura.fecha }}</p>
+      </div>
+      <div class="col-md-6">
+        <p class="mb-1"><strong>Subtotal:</strong> ${{ '%.0f'|format(factura.subtotal) }}</p>
+        <p class="mb-1"><strong>Descuento:</strong> {{ factura.descuento_porcentaje }}% (${{ '%.0f'|format(factura.descuento_valor) }})</p>
+        <p class="h5"><strong>Total:</strong> ${{ '%.0f'|format(factura.total) }}</p>
+        <p class="mb-0"><span class="badge text-bg-success">{{ factura.estado }}</span></p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card shadow-sm">
+  <div class="card-header bg-white fw-semibold">Servicios/cargos incluidos</div>
+  <div class="table-responsive">
+    <table class="table mb-0">
+      <thead class="table-light"><tr><th>Servicio</th><th>Cantidad</th><th>Precio unit.</th><th>Total</th></tr></thead>
+      <tbody>
+        {% for c in factura.cargos %}
+        <tr>
+          <td>{{ c.servicio_nombre }}</td>
+          <td>{{ c.cantidad }}</td>
+          <td>${{ '%.0f'|format(c.precio_unitario) }}</td>
+          <td>${{ '%.0f'|format(c.total) }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="4" class="text-muted text-center py-3">No se registraron servicios adicionales.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

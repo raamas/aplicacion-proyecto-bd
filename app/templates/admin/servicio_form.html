@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Servicio - Admin{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">{{ 'Editar' if item_id else 'Nuevo' }} servicio</h1>
+<div class="card shadow-sm"><div class="card-body">
+<form method="post" class="row g-3">
+  <div class="col-md-6"><label class="form-label">Nombre *</label><input class="form-control" name="nombre" value="{{ item.nombre or '' }}" required></div>
+  <div class="col-md-3"><label class="form-label">Costo *</label><input type="number" min="0.01" step="0.01" class="form-control" name="costo" value="{{ item.costo if item.costo is defined else '' }}" required></div>
+  <div class="col-md-3 d-flex align-items-end"><div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="activo" id="activo" {% if item.activo is not defined or item.activo %}checked{% endif %}><label class="form-check-label" for="activo">Activo</label></div></div>
+  <div class="col-12"><button class="btn btn-primary">Guardar</button> <a class="btn btn-outline-secondary" href="{{ url_for('admin.servicios_list') }}">Cancelar</a></div>
+</form></div></div>
+{% endblock %}

@@ -1,0 +1,17 @@
+{
+  "recepcion": {
+    "password": "525d71fb1e108e2d46cc0c109d5988d5$a5b0d23fc939fb3d5b71d109c2135dcef52a96f686b3fb73a09a65026d41fc84",
+    "rol": "recepcionista",
+    "nombre": "Ana Recepción"
+  },
+  "admin": {
+    "password": "b07cb2135919de375ef8fad7301841c2$294c0b31afe282cfb412ac4ea3d4dca4d5a048efd5100fda117a7e3cf9e5fd23",
+    "rol": "administrador",
+    "nombre": "Carlos Admin"
+  },
+  "direccion": {
+    "password": "53d641090d13199944fcdc47be296888$5edaf07ed03d66e0c69e3bceb953b8c05ceaf2421170bde8eff8de8b71107fab",
+    "rol": "direccion",
+    "nombre": "Dra. Dirección"
+  }
+}

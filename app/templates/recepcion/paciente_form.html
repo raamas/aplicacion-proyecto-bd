@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Nuevo' if modo=='nuevo' else 'Editar' }} paciente - Recepción{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">{{ 'Registrar paciente' if modo=='nuevo' else 'Actualizar paciente' }}</h1>
+<div class="card shadow-sm">
+  <div class="card-body">
+    <form method="post" class="row g-3">
+      <div class="col-md-4">
+        <label class="form-label">Identificación *</label>
+        <input class="form-control" name="identificacion" value="{{ paciente.identificacion or '' }}" required>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Nombre *</label>
+        <input class="form-control" name="nombre" value="{{ paciente.nombre or '' }}" required>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Apellido *</label>
+        <input class="form-control" name="apellido" value="{{ paciente.apellido or '' }}" required>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Teléfono</label>
+        <input class="form-control" name="telefono" value="{{ paciente.telefono or '' }}">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Correo</label>
+        <input type="email" class="form-control" name="correo" value="{{ paciente.correo or '' }}">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Categoría *</label>
+        <select class="form-select" name="categoria" required>
+          {% for c in ['afiliado','particular','convenio'] %}
+          <option value="{{ c }}" {% if paciente.categoria==c %}selected{% endif %}>{{ c|capitalize }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Aseguradora</label>
+        <select class="form-select" name="aseguradora_id">
+          <option value="">(Ninguna)</option>
+          {% for a in aseguradoras %}
+          <option value="{{ a.id }}" {% if paciente.aseguradora_id==a.id %}selected{% endif %}>{{ a.nombre }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-4 d-flex align-items-end">
+        <div class="form-check mb-2">
+          <input class="form-check-input" type="checkbox" name="activo" id="activo" {% if paciente.activo is not defined or paciente.activo %}checked{% endif %}>
+          <label class="form-check-label" for="activo">Activo</label>
+        </div>
+      </div>
+      <div class="col-12">
+        <button class="btn btn-primary">Guardar</button>
+        <a class="btn btn-outline-secondary" href="{{ url_for('recepcion.pacientes_list') }}">Cancelar</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

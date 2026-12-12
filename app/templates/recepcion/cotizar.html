@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Cotizar consulta - Recepción{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Calcular total de consulta</h1>
+<div class="row g-3">
+  <div class="col-md-5">
+    <div class="card shadow-sm">
+      <div class="card-body">
+        <form method="post" class="row g-3">
+          <div class="col-12">
+            <label class="form-label">Identificación del paciente</label>
+            <input class="form-control" name="identificacion" value="{{ identificacion }}" required>
+          </div>
+          <div class="col-12">
+            <label class="form-label">Tipo de consulta</label>
+            <select class="form-select" name="tipo_consulta">
+              {% for t in ['General','Especialista','Control'] %}
+              <option value="{{ t }}" {% if tipo_consulta==t %}selected{% endif %}>{{ t }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-12">
+            <button class="btn btn-primary">Calcular</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-7">
+    {% if resultado and resultado.ok %}
+    <div class="card shadow-sm border-success">
+      <div class="card-header bg-white fw-semibold">Resultado</div>
+      <div class="card-body">
+        <p class="mb-1"><strong>Paciente:</strong> {{ resultado.paciente.nombre }} {{ resultado.paciente.apellido }} ({{ resultado.paciente.categoria }})</p>
+        <p class="mb-1"><strong>Tipo de consulta:</strong> {{ resultado.tarifa.tipo_consulta }}</p>
+        <p class="mb-1"><strong>Costo base:</strong> ${{ '%.0f'|format(resultado.costo) }}</p>
+        <p class="mb-1"><strong>Descuento:</strong> {{ resultado.descuento_porcentaje }}% {% if resultado.descuento_nombre %}({{ resultado.descuento_nombre }}){% endif %}</p>
+        <p class="mb-1"><strong>Valor descuento:</strong> ${{ '%.0f'|format(resultado.descuento_valor) }}</p>
+        <hr>
+        <p class="h5 mb-0">Total a pagar: ${{ '%.0f'|format(resultado.total) }}</p>
+      </div>
+    </div>
+    {% elif resultado %}
+    <div class="alert alert-warning">No se pudo calcular el total. Revise los mensajes.</div>
+    {% else %}
+    <div class="text-muted">Ingresa la identificación y el tipo de consulta para ver el total estimado.</div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

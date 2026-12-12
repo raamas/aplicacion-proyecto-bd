@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Agendar cita' if modo=='agendar' else 'Asignar turno' }} - Recepción{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">{{ 'Agendar cita' if modo=='agendar' else 'Asignar turno sin cita' }}</h1>
+<div class="card shadow-sm">
+  <div class="card-body">
+    <form method="post" class="row g-3">
+      <div class="col-md-6">
+        <label class="form-label">Paciente *</label>
+        <select class="form-select" name="paciente_id" required>
+          <option value="">Seleccione...</option>
+          {% for p in pacientes %}
+          <option value="{{ p.id }}" {% if cita.paciente_id|string == p.id|string %}selected{% endif %}>{{ p.identificacion }} - {{ p.nombre }} {{ p.apellido }} ({{ p.categoria }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">Médico *</label>
+        <select class="form-select" name="medico_id" required>
+          <option value="">Seleccione...</option>
+          {% for m in medicos %}
+          <option value="{{ m.id }}" {% if (cita.medico_id|string == m.id|string) or (request.args.get('medico_id')|string == m.id|string) %}selected{% endif %}>{{ m.nombre }} {{ m.apellido }} - {{ m.especialidad_nombre }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label">Fecha *</label>
+        <input type="date" class="form-control" name="fecha" value="{{ request.args.get('fecha', cita.fecha or '') }}" required>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label">Hora *</label>
+        <input type="time" class="form-control" name="hora" value="{{ request.args.get('hora', cita.hora or '') }}" required>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label">Tipo de consulta *</label>
+        <select class="form-select" name="tipo_consulta" required>
+          {% for t in ['General','Especialista','Control'] %}
+          <option value="{{ t }}" {% if cita.tipo_consulta==t %}selected{% endif %}>{{ t }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label">Motivo</label>
+        <input class="form-control" name="motivo" value="{{ cita.motivo or '' }}">
+      </div>
+      <div class="col-12">
+        <button class="btn btn-primary">{{ 'Agendar' if modo=='agendar' else 'Asignar turno' }}</button>
+        <a class="btn btn-outline-secondary" href="{{ url_for('recepcion.citas_list') }}">Cancelar</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

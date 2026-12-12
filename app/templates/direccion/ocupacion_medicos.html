@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Ocupación de médicos - Dirección{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Ocupación de médicos</h1>
+<div class="card shadow-sm mb-3"><div class="card-body">
+<form method="get" class="row g-3">
+  <div class="col-md-3"><label class="form-label">Desde</label><input type="date" class="form-control" name="fecha_desde" value="{{ fecha_desde or '' }}"></div>
+  <div class="col-md-3"><label class="form-label">Hasta</label><input type="date" class="form-control" name="fecha_hasta" value="{{ fecha_hasta or '' }}"></div>
+  <div class="col-md-2 d-flex align-items-end"><button class="btn btn-primary">Consultar</button></div>
+</form>
+</div></div>
+<div class="card shadow-sm"><div class="table-responsive">
+<table class="table mb-0">
+  <thead class="table-light"><tr><th>Médico</th><th>Total citas</th><th>Atendidas</th><th>En curso</th><th>Canceladas</th></tr></thead>
+  <tbody>
+    {% for f in filas %}
+    <tr><td>{{ f.medico_nombre }}</td><td>{{ f.total_citas }}</td><td>{{ f.atendidas }}</td><td>{{ f.en_curso }}</td><td>{{ f.canceladas }}</td></tr>
+    {% else %}
+    <tr><td colspan="5" class="text-muted text-center py-3">Sin datos.</td></tr>
+    {% endfor %}
+  </tbody>
+</table></div></div>
+{% endblock %}

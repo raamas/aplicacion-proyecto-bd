@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Cargos de consulta - Recepción{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div>
+    <h1 class="h3 mb-0">Servicios de la consulta #{{ cita.id }}</h1>
+    <div class="text-muted">{{ cita.paciente_nombre }} · {{ cita.fecha }} {{ cita.hora }} · {{ cita.tipo_consulta }} · <span class="badge text-bg-secondary">{{ cita.estado }}</span></div>
+  </div>
+  <a class="btn btn-outline-secondary" href="{{ url_for('recepcion.citas_list') }}">Volver a citas</a>
+</div>
+
+{% if factura %}
+<div class="alert alert-warning">Esta consulta ya tiene factura (#{{ factura.id }}). No se pueden agregar más cargos.</div>
+{% endif %}
+
+<div class="row g-3">
+  <div class="col-md-5">
+    <div class="card shadow-sm">
+      <div class="card-header bg-white fw-semibold">Agregar servicio</div>
+      <div class="card-body">
+        <form method="post" class="row g-3">
+          <div class="col-12">
+            <label class="form-label">Servicio</label>
+            <select class="form-select" name="servicio_id" required {% if factura %}disabled{% endif %}>
+              <option value="">Seleccione...</option>
+              {% for s in servicios %}
+              <option value="{{ s.id }}">{{ s.nombre }} - ${{ '%.0f'|format(s.costo) }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-12">
+            <label class="form-label">Cantidad</label>
+            <input type="number" min="1" class="form-control" name="cantidad" value="1" required {% if factura %}disabled{% endif %}>
+          </div>
+          <div class="col-12">
+            <button class="btn btn-primary" {% if factura %}disabled{% endif %}>Agregar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-7">
+    <div class="card shadow-sm">
+      <div class="card-header bg-white fw-semibold">Cargos registrados</div>
+      <div class="table-responsive">
+        <table class="table mb-0">
+          <thead class="table-light"><tr><th>Servicio</th><th>Cant.</th><th>Unitario</th><th>Total</th></tr></thead>
+          <tbody>
+            {% for c in cargos %}
+            <tr>
+              <td>{{ c.servicio_nombre }}</td>
+              <td>{{ c.cantidad }}</td>
+              <td>${{ '%.0f'|format(c.precio_unitario) }}</td>
+              <td>${{ '%.0f'|format(c.total) }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" class="text-muted text-center py-3">Sin cargos registrados.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

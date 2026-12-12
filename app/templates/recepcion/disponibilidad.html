@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Disponibilidad de médicos - Recepción{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Médicos disponibles</h1>
+<div class="card shadow-sm mb-3">
+  <div class="card-body">
+    <form method="get" class="row g-3">
+      <div class="col-md-4">
+        <label class="form-label">Especialidad</label>
+        <select class="form-select" name="especialidad_id" required>
+          <option value="">Seleccione...</option>
+          {% for e in especialidades %}
+          <option value="{{ e.id }}" {% if especialidad_id==e.id %}selected{% endif %}>{{ e.nombre }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label">Fecha</label>
+        <input type="date" class="form-control" name="fecha" value="{{ fecha }}" required>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label">Hora</label>
+        <input type="time" class="form-control" name="hora" value="{{ hora }}" required>
+      </div>
+      <div class="col-md-2 d-flex align-items-end">
+        <button class="btn btn-primary w-100">Consultar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% if buscado %}
+<div class="card shadow-sm">
+  <div class="card-header bg-white fw-semibold">Resultados</div>
+  <div class="table-responsive">
+    <table class="table mb-0">
+      <thead class="table-light"><tr><th>Médico</th><th>Especialidad</th><th></th></tr></thead>
+      <tbody>
+        {% for m in medicos %}
+        <tr>
+          <td>{{ m.nombre }} {{ m.apellido }}</td>
+          <td>{{ m.especialidad_nombre }}</td>
+          <td>
+            <a class="btn btn-sm btn-outline-primary" href="{{ url_for('recepcion.cita_agendar') }}?medico_id={{ m.id }}&fecha={{ fecha }}&hora={{ hora }}">Agendar con este médico</a>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="3" class="text-muted text-center py-4">No hay médicos disponibles para ese criterio.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
