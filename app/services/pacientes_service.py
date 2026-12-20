@@ -1,4 +1,8 @@
-"""Lógica de negocio para pacientes."""
+"""Lógica de negocio para pacientes (esquema salud_vital.sql).
+
+La PK es `paciente.identificacion`, por eso los identificadores se comparan
+como texto y no como números.
+"""
 from app.repo_provider import repo
 
 CATEGORIAS_VALIDAS = {"afiliado", "particular", "convenio"}
@@ -20,9 +24,9 @@ def validar_datos_paciente(data):
     errores = []
     if not data.get("identificacion"):
         errores.append("La identificación es obligatoria.")
-    if not data.get("nombre"):
+    if not (data.get("nombre") or data.get("nombres")):
         errores.append("El nombre es obligatorio.")
-    if not data.get("apellido"):
+    if not (data.get("apellido") or data.get("apellidos")):
         errores.append("El apellido es obligatorio.")
     categoria = data.get("categoria")
     if categoria not in CATEGORIAS_VALIDAS:
@@ -49,7 +53,7 @@ def actualizar_paciente(paciente_id, data):
     if not actual:
         return {"ok": False, "errores": ["Paciente no encontrado."]}
     otra = repo("pacientes").buscar_paciente_por_identificacion(data.get("identificacion"))
-    if otra and int(otra["id"]) != int(paciente_id):
+    if otra and str(otra["id"]) != str(paciente_id):
         return {"ok": False, "errores": ["Otra persona ya tiene esa identificación."]}
     paciente = repo("pacientes").actualizar_paciente(paciente_id, data)
     return {"ok": True, "paciente": paciente}

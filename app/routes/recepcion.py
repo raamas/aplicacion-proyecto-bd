@@ -25,14 +25,14 @@ def pacientes_list():
     if q:
         ql = q.lower()
         pacientes = [p for p in pacientes if ql in str(p.get("identificacion", "")).lower()
-                     or ql in p.get("nombre", "").lower() or ql in p.get("apellido", "").lower()]
+                     or ql in str(p.get("nombre", "")).lower()
+                     or ql in str(p.get("apellido", "")).lower()]
     return render_template("recepcion/pacientes_list.html", pacientes=pacientes, q=q)
 
 
 @recepcion_bp.route("/pacientes/nuevo", methods=["GET", "POST"])
 @role_required("recepcionista")
 def paciente_nuevo():
-    aseguradoras = catalogos_service.listar_aseguradoras()
     if request.method == "POST":
         data = _paciente_form()
         res = pacientes_service.crear_paciente(data)
@@ -41,18 +41,17 @@ def paciente_nuevo():
             return redirect(url_for("recepcion.pacientes_list"))
         for e in res["errores"]:
             flash(e, "danger")
-        return render_template("recepcion/paciente_form.html", paciente=data, aseguradoras=aseguradoras, modo="nuevo")
-    return render_template("recepcion/paciente_form.html", paciente={}, aseguradoras=aseguradoras, modo="nuevo")
+        return render_template("recepcion/paciente_form.html", paciente=data, modo="nuevo")
+    return render_template("recepcion/paciente_form.html", paciente={}, modo="nuevo")
 
 
-@recepcion_bp.route("/pacientes/<int:paciente_id>/editar", methods=["GET", "POST"])
+@recepcion_bp.route("/pacientes/<paciente_id>/editar", methods=["GET", "POST"])
 @role_required("recepcionista")
 def paciente_editar(paciente_id):
     paciente = pacientes_service.obtener_paciente(paciente_id)
     if not paciente:
         flash("Paciente no encontrado.", "warning")
         return redirect(url_for("recepcion.pacientes_list"))
-    aseguradoras = catalogos_service.listar_aseguradoras()
     if request.method == "POST":
         data = _paciente_form()
         res = pacientes_service.actualizar_paciente(paciente_id, data)
@@ -62,20 +61,22 @@ def paciente_editar(paciente_id):
         for e in res["errores"]:
             flash(e, "danger")
         data["id"] = paciente_id
-        return render_template("recepcion/paciente_form.html", paciente=data, aseguradoras=aseguradoras, modo="editar")
-    return render_template("recepcion/paciente_form.html", paciente=paciente, aseguradoras=aseguradoras, modo="editar")
+        return render_template("recepcion/paciente_form.html", paciente=data, modo="editar")
+    return render_template("recepcion/paciente_form.html", paciente=paciente, modo="editar")
 
 
 def _paciente_form():
+    """Campos del esquema paciente (identificacion es la PK)."""
     return {
         "identificacion": request.form.get("identificacion", "").strip(),
         "nombre": request.form.get("nombre", "").strip(),
         "apellido": request.form.get("apellido", "").strip(),
-        "telefono": request.form.get("telefono", "").strip(),
-        "correo": request.form.get("correo", "").strip(),
+        "fecha_nacimiento": request.form.get("fecha_nacimiento", "").strip() or None,
+        "calle": request.form.get("calle", "").strip(),
+        "barrio": request.form.get("barrio", "").strip(),
+        "ciudad": request.form.get("ciudad", "").strip(),
         "categoria": request.form.get("categoria", "").strip(),
-        "aseguradora_id": int(request.form["aseguradora_id"]) if request.form.get("aseguradora_id") else None,
-        "activo": request.form.get("activo") == "on",
+        "id_codeudor": request.form.get("id_codeudor", "").strip() or None,
     }
 
 
@@ -85,7 +86,7 @@ def _paciente_form():
 @role_required("recepcionista")
 def disponibilidad():
     especialidades = catalogos_service.listar_especialidades()
-    especialidad_id = request.args.get("especialidad_id", type=int)
+    especialidad_id = request.args.get("especialidad_id") or None
     fecha = request.args.get("fecha", "")
     hora = request.args.get("hora", "")
     medicos = []
@@ -99,7 +100,7 @@ def disponibilidad():
                            fecha=fecha, hora=hora, medicos=medicos, buscado=buscado)
 
 
-# --- Citas ---
+# --- Citas / consultas ---
 
 @recepcion_bp.route("/citas")
 @role_required("recepcionista")
@@ -117,6 +118,7 @@ def citas_list():
 def cita_agendar():
     pacientes = pacientes_service.listar_pacientes()
     medicos = repo("medicos").listar_medicos()
+    tipos_consulta = facturacion_service.listar_tarifas()
     if request.method == "POST":
         data = _cita_form()
         res = citas_service.agendar_cita(data)
@@ -125,9 +127,11 @@ def cita_agendar():
             return redirect(url_for("recepcion.citas_list"))
         for e in res["errores"]:
             flash(e, "danger")
-        return render_template("recepcion/cita_form.html", cita=data, pacientes=pacientes, medicos=medicos, modo="agendar")
+        return render_template("recepcion/cita_form.html", cita=data, pacientes=pacientes,
+                               medicos=medicos, tipos_consulta=tipos_consulta, modo="agendar")
     cita = {"fecha": date.today().isoformat()}
-    return render_template("recepcion/cita_form.html", cita=cita, pacientes=pacientes, medicos=medicos, modo="agendar")
+    return render_template("recepcion/cita_form.html", cita=cita, pacientes=pacientes,
+                           medicos=medicos, tipos_consulta=tipos_consulta, modo="agendar")
 
 
 @recepcion_bp.route("/citas/turno", methods=["GET", "POST"])
@@ -135,6 +139,7 @@ def cita_agendar():
 def cita_turno():
     pacientes = pacientes_service.listar_pacientes()
     medicos = repo("medicos").listar_medicos()
+    tipos_consulta = facturacion_service.listar_tarifas()
     if request.method == "POST":
         data = _cita_form()
         res = citas_service.asignar_turno(data)
@@ -143,9 +148,11 @@ def cita_turno():
             return redirect(url_for("recepcion.citas_list"))
         for e in res["errores"]:
             flash(e, "danger")
-        return render_template("recepcion/cita_form.html", cita=data, pacientes=pacientes, medicos=medicos, modo="turno")
+        return render_template("recepcion/cita_form.html", cita=data, pacientes=pacientes,
+                               medicos=medicos, tipos_consulta=tipos_consulta, modo="turno")
     cita = {"fecha": date.today().isoformat()}
-    return render_template("recepcion/cita_form.html", cita=cita, pacientes=pacientes, medicos=medicos, modo="turno")
+    return render_template("recepcion/cita_form.html", cita=cita, pacientes=pacientes,
+                           medicos=medicos, tipos_consulta=tipos_consulta, modo="turno")
 
 
 def _cita_form():
@@ -208,18 +215,20 @@ def costos():
 @recepcion_bp.route("/cotizar", methods=["GET", "POST"])
 @role_required("recepcionista")
 def cotizar():
+    tipos_consulta = facturacion_service.listar_tarifas()
     resultado = None
     identificacion = ""
-    tipo_consulta = "General"
+    tipo_consulta = tipos_consulta[0]["codigo"] if tipos_consulta else ""
     if request.method == "POST":
         identificacion = request.form.get("identificacion", "").strip()
-        tipo_consulta = request.form.get("tipo_consulta", "General").strip()
+        tipo_consulta = request.form.get("tipo_consulta", "").strip()
         resultado = facturacion_service.calcular_total(identificacion, tipo_consulta)
         if not resultado["ok"]:
             for e in resultado["errores"]:
                 flash(e, "danger")
     return render_template("recepcion/cotizar.html", resultado=resultado,
-                           identificacion=identificacion, tipo_consulta=tipo_consulta)
+                           identificacion=identificacion, tipo_consulta=tipo_consulta,
+                           tipos_consulta=tipos_consulta)
 
 
 # --- Facturación / cargos / deudas ---
@@ -229,7 +238,6 @@ def cotizar():
 def facturacion():
     facturas = facturacion_service.listar_facturas()
     citas = citas_service.listar_citas()
-    # solo citas no facturadas para facilitar selección
     candidatas = [c for c in citas if c.get("estado") in ("atendida", "en_curso", "agendada")]
     return render_template("recepcion/facturacion.html", facturas=facturas, citas=candidatas)
 
@@ -289,7 +297,7 @@ def deudas():
     if request.method == "POST":
         res = facturacion_service.registrar_deuda(
             paciente_id=request.form.get("paciente_id"),
-            factura_id=request.form.get("factura_id") or None,
+            factura_id=request.form.get("factura_id"),
             monto=request.form.get("monto"),
             fecha=request.form.get("fecha") or None,
         )
@@ -298,7 +306,7 @@ def deudas():
             return redirect(url_for("recepcion.deudas"))
         for e in res["errores"]:
             flash(e, "danger")
-    paciente_id = request.args.get("paciente_id", type=int)
+    paciente_id = request.args.get("paciente_id") or None
     deudas_list = facturacion_service.listar_deudas(paciente_id=paciente_id)
     return render_template("recepcion/deudas.html", deudas=deudas_list, pacientes=pacientes, facturas=facturas,
                            paciente_id_filtro=paciente_id)

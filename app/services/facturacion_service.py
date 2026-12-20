@@ -49,22 +49,15 @@ def calcular_total(identificacion, tipo_consulta):
     descuento_porcentaje = 0.0
     descuento_nombre = None
 
-    # Si es convenio, aplicar descuento del convenio activo (si existe) o el mejor descuento aplicable.
+    # El esquema oficial guarda el descuento en descuento_convenio, ligado al
+    # convenio del paciente y al tipo de consulta. Se consulta con SQL estatico.
     if paciente["categoria"] == "convenio":
-        convenios = repo("catalogos").listar_convenios()
-        # tomar convenio activo con mayor descuento (simple)
-        activos = [c for c in convenios if c.get("activo")]
-        if activos:
-            mejor = max(activos, key=lambda c: float(c.get("descuento_porcentaje", 0)))
-            descuento_porcentaje = float(mejor.get("descuento_porcentaje", 0))
-            descuento_nombre = mejor.get("nombre")
-
-    # Descuentos/beneficios aplicables a la categoría
-    for d in repo("catalogos").listar_descuentos():
-        if d.get("activo") and d.get("categoria_aplicable") == paciente["categoria"]:
-            if float(d.get("porcentaje", 0)) > descuento_porcentaje:
-                descuento_porcentaje = float(d["porcentaje"])
-                descuento_nombre = d["nombre"]
+        descuento = repo("catalogos").obtener_descuento_para_paciente(
+            paciente["id"], tarifa["codigo"]
+        )
+        if descuento:
+            descuento_porcentaje = float(descuento.get("porcentaje", 0))
+            descuento_nombre = descuento.get("nombre") or descuento.get("codigo_convenio")
 
     if descuento_porcentaje < 0 or descuento_porcentaje > 100:
         return {"ok": False, "errores": ["El descuento configurado es inválido (debe estar entre 0 y 100)."]}
@@ -111,7 +104,7 @@ def agregar_cargo_cita(cita_id, servicio_id, cantidad):
 
     cargo = repo("facturacion").agregar_cargo({
         "cita_id": int(cita_id),
-        "servicio_id": int(servicio_id),
+        "servicio_id": str(servicio_id),
         "cantidad": cantidad,
         "precio_unitario": costo,
     })
@@ -151,7 +144,7 @@ def generar_factura(cita_id, descuento_porcentaje=0):
 
     factura = repo("facturacion").crear_factura({
         "cita_id": int(cita_id),
-        "paciente_id": int(cita["paciente_id"]),
+        "paciente_id": str(cita["paciente_id"]),
         "fecha": date.today().isoformat(),
         "subtotal": round(subtotal, 2),
         "descuento_porcentaje": descuento_porcentaje,
@@ -174,13 +167,16 @@ def registrar_deuda(paciente_id, factura_id, monto, fecha=None):
         return {"ok": False, "errores": ["El monto debe ser un número."]}
     if monto <= 0:
         return {"ok": False, "errores": ["El monto debe ser mayor que cero."]}
-    if factura_id:
-        factura = repo("facturacion").obtener_factura(factura_id)
-        if not factura:
-            return {"ok": False, "errores": ["La factura no existe."]}
+    # En salud_vital.sql `deuda` tiene PK/FK sobre factura.numero: la factura
+    # es obligatoria, por lo que no se permite registrar deuda sin ella.
+    if not factura_id:
+        return {"ok": False, "errores": ["La factura es obligatoria."]}
+    factura = repo("facturacion").obtener_factura(factura_id)
+    if not factura:
+        return {"ok": False, "errores": ["La factura no existe."]}
     deuda = repo("facturacion").crear_deuda({
-        "paciente_id": int(paciente_id),
-        "factura_id": int(factura_id) if factura_id else None,
+        "paciente_id": str(paciente_id),
+        "factura_id": int(factura_id),
         "monto": monto,
         "estado": "pendiente",
         "fecha": fecha or date.today().isoformat(),

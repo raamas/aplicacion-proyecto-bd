@@ -29,14 +29,15 @@ def especialidades_list():
 
 
 @admin_bp.route("/especialidades/nuevo", methods=["GET", "POST"])
-@admin_bp.route("/especialidades/<int:item_id>/editar", methods=["GET", "POST"])
+@admin_bp.route("/especialidades/<item_id>/editar", methods=["GET", "POST"])
 @role_required("administrador")
 def especialidad_form(item_id=None):
     item = catalogos_service.obtener_especialidad(item_id) if item_id else {}
     if request.method == "POST":
-        data = {"nombre": request.form.get("nombre", "").strip(),
-                "descripcion": request.form.get("descripcion", "").strip(),
-                "activa": _bool("activa")}
+        data = {
+            "codigo": request.form.get("codigo", "").strip(),
+            "nombre": request.form.get("nombre", "").strip(),
+        }
         res = catalogos_service.guardar_especialidad(data, item_id)
         if res["ok"]:
             flash("Especialidad guardada.", "success")
@@ -47,7 +48,7 @@ def especialidad_form(item_id=None):
     return render_template("admin/especialidad_form.html", item=item, item_id=item_id)
 
 
-@admin_bp.route("/especialidades/<int:item_id>/eliminar", methods=["POST"])
+@admin_bp.route("/especialidades/<item_id>/eliminar", methods=["POST"])
 @role_required("administrador")
 def especialidad_eliminar(item_id):
     catalogos_service.eliminar_especialidad(item_id)
@@ -64,14 +65,15 @@ def aseguradoras_list():
 
 
 @admin_bp.route("/aseguradoras/nuevo", methods=["GET", "POST"])
-@admin_bp.route("/aseguradoras/<int:item_id>/editar", methods=["GET", "POST"])
+@admin_bp.route("/aseguradoras/<item_id>/editar", methods=["GET", "POST"])
 @role_required("administrador")
 def aseguradora_form(item_id=None):
     item = catalogos_service.obtener_aseguradora(item_id) if item_id else {}
     if request.method == "POST":
-        data = {"nombre": request.form.get("nombre", "").strip(),
-                "telefono": request.form.get("telefono", "").strip(),
-                "activa": _bool("activa")}
+        data = {
+            "codigo": request.form.get("codigo", "").strip(),
+            "nombre": request.form.get("nombre", "").strip(),
+        }
         res = catalogos_service.guardar_aseguradora(data, item_id)
         if res["ok"]:
             flash("Aseguradora guardada.", "success")
@@ -82,7 +84,7 @@ def aseguradora_form(item_id=None):
     return render_template("admin/aseguradora_form.html", item=item, item_id=item_id)
 
 
-@admin_bp.route("/aseguradoras/<int:item_id>/eliminar", methods=["POST"])
+@admin_bp.route("/aseguradoras/<item_id>/eliminar", methods=["POST"])
 @role_required("administrador")
 def aseguradora_eliminar(item_id):
     catalogos_service.eliminar_aseguradora(item_id)
@@ -90,7 +92,7 @@ def aseguradora_eliminar(item_id):
     return _redir_list("aseguradoras")
 
 
-# ---------- Convenios ----------
+# ---------- Convenios (empresa + fechas) ----------
 @admin_bp.route("/convenios")
 @role_required("administrador")
 def convenios_list():
@@ -99,18 +101,17 @@ def convenios_list():
 
 
 @admin_bp.route("/convenios/nuevo", methods=["GET", "POST"])
-@admin_bp.route("/convenios/<int:item_id>/editar", methods=["GET", "POST"])
+@admin_bp.route("/convenios/<item_id>/editar", methods=["GET", "POST"])
 @role_required("administrador")
 def convenio_form(item_id=None):
     item = catalogos_service.obtener_convenio(item_id) if item_id else {}
-    aseguradoras = catalogos_service.listar_aseguradoras()
     if request.method == "POST":
         data = {
+            "codigo": request.form.get("codigo", "").strip(),
             "nombre": request.form.get("nombre", "").strip(),
-            "aseguradora_id": int(request.form["aseguradora_id"]) if request.form.get("aseguradora_id") else None,
-            "descuento_porcentaje": request.form.get("descuento_porcentaje", 0),
-            "condiciones": request.form.get("condiciones", "").strip(),
-            "activo": _bool("activo"),
+            "nit_empresa": request.form.get("nit_empresa", "").strip(),
+            "fecha_inicio": request.form.get("fecha_inicio", "").strip(),
+            "fecha_fin": request.form.get("fecha_fin", "").strip(),
         }
         res = catalogos_service.guardar_convenio(data, item_id)
         if res["ok"]:
@@ -119,10 +120,10 @@ def convenio_form(item_id=None):
         for e in res["errores"]:
             flash(e, "danger")
         item = data
-    return render_template("admin/convenio_form.html", item=item, item_id=item_id, aseguradoras=aseguradoras)
+    return render_template("admin/convenio_form.html", item=item, item_id=item_id)
 
 
-@admin_bp.route("/convenios/<int:item_id>/eliminar", methods=["POST"])
+@admin_bp.route("/convenios/<item_id>/eliminar", methods=["POST"])
 @role_required("administrador")
 def convenio_eliminar(item_id):
     catalogos_service.eliminar_convenio(item_id)
@@ -130,7 +131,7 @@ def convenio_eliminar(item_id):
     return _redir_list("convenios")
 
 
-# ---------- Descuentos / Beneficios ----------
+# ---------- Descuentos (convenio + tipo de consulta) ----------
 @admin_bp.route("/descuentos")
 @role_required("administrador")
 def descuentos_list():
@@ -139,28 +140,30 @@ def descuentos_list():
 
 
 @admin_bp.route("/descuentos/nuevo", methods=["GET", "POST"])
-@admin_bp.route("/descuentos/<int:item_id>/editar", methods=["GET", "POST"])
+@admin_bp.route("/descuentos/<item_id>/editar", methods=["GET", "POST"])
 @role_required("administrador")
 def descuento_form(item_id=None):
     item = catalogos_service.obtener_descuento(item_id) if item_id else {}
+    convenios = catalogos_service.listar_convenios()
+    tipos = catalogos_service.listar_tarifas()
     if request.method == "POST":
         data = {
-            "nombre": request.form.get("nombre", "").strip(),
+            "codigo_convenio": request.form.get("codigo_convenio", "").strip(),
+            "codigo_tipo": request.form.get("codigo_tipo", "").strip(),
             "porcentaje": request.form.get("porcentaje", 0),
-            "categoria_aplicable": request.form.get("categoria_aplicable", ""),
-            "activo": _bool("activo"),
         }
         res = catalogos_service.guardar_descuento(data, item_id)
         if res["ok"]:
-            flash("Descuento/beneficio guardado.", "success")
+            flash("Descuento guardado.", "success")
             return _redir_list("descuentos")
         for e in res["errores"]:
             flash(e, "danger")
         item = data
-    return render_template("admin/descuento_form.html", item=item, item_id=item_id)
+    return render_template("admin/descuento_form.html", item=item, item_id=item_id,
+                           convenios=convenios, tipos=tipos)
 
 
-@admin_bp.route("/descuentos/<int:item_id>/eliminar", methods=["POST"])
+@admin_bp.route("/descuentos/<item_id>/eliminar", methods=["POST"])
 @role_required("administrador")
 def descuento_eliminar(item_id):
     catalogos_service.eliminar_descuento(item_id)
@@ -177,14 +180,16 @@ def servicios_list():
 
 
 @admin_bp.route("/servicios/nuevo", methods=["GET", "POST"])
-@admin_bp.route("/servicios/<int:item_id>/editar", methods=["GET", "POST"])
+@admin_bp.route("/servicios/<item_id>/editar", methods=["GET", "POST"])
 @role_required("administrador")
 def servicio_form(item_id=None):
     item = catalogos_service.obtener_servicio(item_id) if item_id else {}
     if request.method == "POST":
-        data = {"nombre": request.form.get("nombre", "").strip(),
-                "costo": request.form.get("costo", 0),
-                "activo": _bool("activo")}
+        data = {
+            "codigo": request.form.get("codigo", "").strip(),
+            "nombre": request.form.get("nombre", "").strip(),
+            "costo": request.form.get("costo", 0),
+        }
         res = catalogos_service.guardar_servicio(data, item_id)
         if res["ok"]:
             flash("Servicio guardado.", "success")
@@ -195,7 +200,7 @@ def servicio_form(item_id=None):
     return render_template("admin/servicio_form.html", item=item, item_id=item_id)
 
 
-@admin_bp.route("/servicios/<int:item_id>/eliminar", methods=["POST"])
+@admin_bp.route("/servicios/<item_id>/eliminar", methods=["POST"])
 @role_required("administrador")
 def servicio_eliminar(item_id):
     catalogos_service.eliminar_servicio(item_id)
@@ -203,7 +208,7 @@ def servicio_eliminar(item_id):
     return _redir_list("servicios")
 
 
-# ---------- Tarifas ----------
+# ---------- Tipos de consulta (antes tarifas) ----------
 @admin_bp.route("/tarifas")
 @role_required("administrador")
 def tarifas_list():
@@ -212,20 +217,20 @@ def tarifas_list():
 
 
 @admin_bp.route("/tarifas/nuevo", methods=["GET", "POST"])
-@admin_bp.route("/tarifas/<int:item_id>/editar", methods=["GET", "POST"])
+@admin_bp.route("/tarifas/<item_id>/editar", methods=["GET", "POST"])
 @role_required("administrador")
 def tarifa_form(item_id=None):
     item = catalogos_service.obtener_tarifa(item_id) if item_id else {}
     if request.method == "POST":
         data = {
+            "codigo": request.form.get("codigo", "").strip(),
             "tipo_consulta": request.form.get("tipo_consulta", "").strip(),
-            "categoria_paciente": request.form.get("categoria_paciente", ""),
             "costo": request.form.get("costo", 0),
-            "descripcion": request.form.get("descripcion", "").strip(),
+            "duracion_minutos": request.form.get("duracion_minutos", 20),
         }
         res = catalogos_service.guardar_tarifa(data, item_id)
         if res["ok"]:
-            flash("Tarifa guardada.", "success")
+            flash("Tipo de consulta guardado.", "success")
             return _redir_list("tarifas")
         for e in res["errores"]:
             flash(e, "danger")
@@ -233,11 +238,11 @@ def tarifa_form(item_id=None):
     return render_template("admin/tarifa_form.html", item=item, item_id=item_id)
 
 
-@admin_bp.route("/tarifas/<int:item_id>/eliminar", methods=["POST"])
+@admin_bp.route("/tarifas/<item_id>/eliminar", methods=["POST"])
 @role_required("administrador")
 def tarifa_eliminar(item_id):
     catalogos_service.eliminar_tarifa(item_id)
-    flash("Tarifa eliminada.", "success")
+    flash("Tipo de consulta eliminado.", "success")
     return _redir_list("tarifas")
 
 
@@ -250,17 +255,20 @@ def medicos_list():
 
 
 @admin_bp.route("/medicos/nuevo", methods=["GET", "POST"])
-@admin_bp.route("/medicos/<int:item_id>/editar", methods=["GET", "POST"])
+@admin_bp.route("/medicos/<item_id>/editar", methods=["GET", "POST"])
 @role_required("administrador")
 def medico_form(item_id=None):
     item = medicos_service.obtener_medico(item_id) if item_id else {}
     especialidades = catalogos_service.listar_especialidades()
+    medicos = medicos_service.listar_medicos()
     if request.method == "POST":
         data = {
+            "identificacion": request.form.get("identificacion", "").strip(),
             "nombre": request.form.get("nombre", "").strip(),
             "apellido": request.form.get("apellido", "").strip(),
+            "registro_medico": request.form.get("registro_medico", "").strip(),
+            "id_supervisor": request.form.get("id_supervisor", "").strip() or None,
             "especialidad_id": request.form.get("especialidad_id"),
-            "activo": _bool("activo"),
         }
         res = medicos_service.guardar_medico(data, item_id)
         if res["ok"]:
@@ -269,10 +277,11 @@ def medico_form(item_id=None):
         for e in res["errores"]:
             flash(e, "danger")
         item = data
-    return render_template("admin/medico_form.html", item=item, item_id=item_id, especialidades=especialidades)
+    return render_template("admin/medico_form.html", item=item, item_id=item_id,
+                           especialidades=especialidades, medicos=medicos)
 
 
-@admin_bp.route("/medicos/<int:item_id>/eliminar", methods=["POST"])
+@admin_bp.route("/medicos/<item_id>/eliminar", methods=["POST"])
 @role_required("administrador")
 def medico_eliminar(item_id):
     medicos_service.eliminar_medico(item_id)
@@ -280,18 +289,18 @@ def medico_eliminar(item_id):
     return _redir_list("medicos")
 
 
-# ---------- Horarios ----------
+# ---------- Horarios (PK compuesta id_medico + consecutivo) ----------
 @admin_bp.route("/horarios")
 @role_required("administrador")
 def horarios_list():
-    medico_id = request.args.get("medico_id", type=int)
+    medico_id = request.args.get("medico_id") or None
     items = medicos_service.listar_horarios(medico_id)
     medicos = medicos_service.listar_medicos()
     return render_template("admin/horarios_list.html", items=items, medicos=medicos, medico_id=medico_id)
 
 
 @admin_bp.route("/horarios/nuevo", methods=["GET", "POST"])
-@admin_bp.route("/horarios/<int:item_id>/editar", methods=["GET", "POST"])
+@admin_bp.route("/horarios/<item_id>/editar", methods=["GET", "POST"])
 @role_required("administrador")
 def horario_form(item_id=None):
     item = medicos_service.obtener_horario(item_id) if item_id else {}
@@ -311,9 +320,9 @@ def horario_form(item_id=None):
             flash(e, "danger")
         item = data
     return render_template("admin/horario_form.html", item=item, item_id=item_id, medicos=medicos)
- 
 
-@admin_bp.route("/horarios/<int:item_id>/eliminar", methods=["POST"])
+
+@admin_bp.route("/horarios/<item_id>/eliminar", methods=["POST"])
 @role_required("administrador")
 def horario_eliminar(item_id):
     medicos_service.eliminar_horario(item_id)

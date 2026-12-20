@@ -33,7 +33,7 @@ def especialidades():
 @role_required("direccion")
 def citas_paciente():
     pacientes = pacientes_service.listar_pacientes()
-    paciente_id = request.args.get("paciente_id", type=int)
+    paciente_id = request.args.get("paciente_id") or None
     fecha_desde = request.args.get("fecha_desde") or None
     fecha_hasta = request.args.get("fecha_hasta") or None
     estado = request.args.get("estado") or None
