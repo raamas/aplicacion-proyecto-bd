@@ -45,16 +45,19 @@
             <div class="d-flex flex-wrap gap-1">
               {% if c.estado == 'agendada' %}
               <form method="post" action="{{ url_for('recepcion.cita_llegada', cita_id=c.id) }}">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                 <button class="btn btn-sm btn-outline-primary">Llegada</button>
               </form>
               {% endif %}
               {% if c.estado in ['agendada','en_curso'] %}
               <form method="post" action="{{ url_for('recepcion.cita_atendida', cita_id=c.id) }}">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                 <button class="btn btn-sm btn-outline-success">Atendida</button>
               </form>
               {% endif %}
               {% if c.estado not in ['cancelada','facturada'] %}
               <form method="post" action="{{ url_for('recepcion.cita_cancelar', cita_id=c.id) }}" onsubmit="return confirm('¿Cancelar esta cita?');">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                 <button class="btn btn-sm btn-outline-danger">Cancelar</button>
               </form>
               {% endif %}

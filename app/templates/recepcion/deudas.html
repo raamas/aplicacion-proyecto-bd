@@ -8,6 +8,7 @@
       <div class="card-header bg-white fw-semibold">Registrar deuda</div>
       <div class="card-body">
         <form method="post" class="row g-3">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
           <div class="col-12">
             <label class="form-label">Paciente</label>
             <select class="form-select" name="paciente_id" required>
@@ -18,9 +19,9 @@
             </select>
           </div>
           <div class="col-12">
-            <label class="form-label">Factura (opcional)</label>
-            <select class="form-select" name="factura_id">
-              <option value="">(Sin factura)</option>
+            <label class="form-label">Factura *</label>
+            <select class="form-select" name="factura_id" required>
+              <option value="">Seleccione...</option>
               {% for f in facturas %}
               <option value="{{ f.id }}">#{{ f.id }} - {{ f.paciente_nombre }} - ${{ '%.0f'|format(f.total) }}</option>
               {% endfor %}
@@ -63,7 +64,7 @@
             <tr>
               <td>{{ d.id }}</td>
               <td>{{ d.paciente_nombre }}</td>
-              <td>{{ d.factura_id or '-' }}</td>
+              <td>#{{ d.factura_id }}</td>
               <td>${{ '%.0f'|format(d.monto) }}</td>
               <td>{{ d.fecha or '-' }}</td>
               <td><span class="badge text-bg-warning">{{ d.estado }}</span></td>

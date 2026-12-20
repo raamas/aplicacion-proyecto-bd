@@ -1,18 +1,25 @@
 {% extends "base.html" %}
 {% block title %}Descuento - Admin{% endblock %}
 {% block content %}
-<h1 class="h3 mb-3">{{ 'Editar' if item_id else 'Nuevo' }} descuento / beneficio</h1>
+<h1 class="h3 mb-3">{{ 'Editar' if item_id else 'Nuevo' }} descuento por convenio</h1>
 <div class="card shadow-sm"><div class="card-body">
 <form method="post" class="row g-3">
-  <div class="col-md-6"><label class="form-label">Nombre *</label><input class="form-control" name="nombre" value="{{ item.nombre or '' }}" required></div>
-  <div class="col-md-3"><label class="form-label">Porcentaje (%) *</label><input type="number" min="0" max="100" step="0.01" class="form-control" name="porcentaje" value="{{ item.porcentaje if item.porcentaje is defined else 0 }}" required></div>
-  <div class="col-md-3">
-    <label class="form-label">Categoría aplicable *</label>
-    <select class="form-select" name="categoria_aplicable" required>
-      {% for c in ['afiliado','particular','convenio'] %}<option value="{{ c }}" {% if item.categoria_aplicable==c %}selected{% endif %}>{{ c|capitalize }}</option>{% endfor %}
+  <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+  <div class="col-md-5">
+    <label class="form-label">Convenio *</label>
+    <select class="form-select" name="codigo_convenio" required>
+      <option value="">Seleccione...</option>
+      {% for c in convenios %}<option value="{{ c.codigo }}" {% if item.codigo_convenio|string == c.codigo|string %}selected{% endif %}>{{ c.codigo }} - {{ c.nombre }}</option>{% endfor %}
     </select>
   </div>
-  <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" name="activo" id="activo" {% if item.activo is not defined or item.activo %}checked{% endif %}><label class="form-check-label" for="activo">Activo</label></div></div>
+  <div class="col-md-4">
+    <label class="form-label">Tipo de consulta *</label>
+    <select class="form-select" name="codigo_tipo" required>
+      <option value="">Seleccione...</option>
+      {% for t in tipos %}<option value="{{ t.codigo }}" {% if item.codigo_tipo|string == t.codigo|string %}selected{% endif %}>{{ t.codigo }} - {{ t.tipo_consulta }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="col-md-3"><label class="form-label">Porcentaje (%) *</label><input type="number" min="0" max="100" step="0.01" class="form-control" name="porcentaje" value="{{ item.porcentaje if item.porcentaje is defined else 0 }}" required></div>
   <div class="col-12"><button class="btn btn-primary">Guardar</button> <a class="btn btn-outline-secondary" href="{{ url_for('admin.descuentos_list') }}">Cancelar</a></div>
 </form></div></div>
 {% endblock %}

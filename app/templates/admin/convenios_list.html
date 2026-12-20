@@ -7,17 +7,21 @@
 </div>
 <div class="card shadow-sm"><div class="table-responsive">
 <table class="table table-hover mb-0">
-  <thead class="table-light"><tr><th>ID</th><th>Nombre</th><th>Aseguradora</th><th>Descuento %</th><th>Activo</th><th></th></tr></thead>
+  <thead class="table-light"><tr><th>Código</th><th>Empresa</th><th>NIT</th><th>Vigencia</th><th></th></tr></thead>
   <tbody>
   {% for it in items %}
     <tr>
-      <td>{{ it.id }}</td><td>{{ it.nombre }}</td><td>{{ it.aseguradora_nombre or '-' }}</td><td>{{ it.descuento_porcentaje }}%</td><td>{{ 'Sí' if it.activo else 'No' }}</td>
+      <td>{{ it.codigo }}</td><td>{{ it.nombre }}</td><td>{{ it.nit_empresa }}</td>
+      <td>{{ it.fecha_inicio }} a {{ it.fecha_fin }}</td>
       <td class="d-flex gap-1">
         <a class="btn btn-sm btn-outline-primary" href="{{ url_for('admin.convenio_form', item_id=it.id) }}">Editar</a>
-        <form method="post" action="{{ url_for('admin.convenio_eliminar', item_id=it.id) }}" onsubmit="return confirm('¿Eliminar?');"><button class="btn btn-sm btn-outline-danger">Eliminar</button></form>
+        <form method="post" action="{{ url_for('admin.convenio_eliminar', item_id=it.id) }}" onsubmit="return confirm('¿Eliminar?');">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+          <button class="btn btn-sm btn-outline-danger">Eliminar</button>
+        </form>
       </td>
     </tr>
-  {% else %}<tr><td colspan="6" class="text-muted text-center py-3">Sin registros.</td></tr>{% endfor %}
+  {% else %}<tr><td colspan="5" class="text-muted text-center py-3">Sin registros.</td></tr>{% endfor %}
   </tbody>
 </table></div></div>
 {% endblock %}

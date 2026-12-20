@@ -7,20 +7,20 @@
 </div>
 <div class="card shadow-sm"><div class="table-responsive">
 <table class="table table-hover mb-0">
-  <thead class="table-light"><tr><th>ID</th><th>Nombre</th><th>Descripción</th><th>Activa</th><th></th></tr></thead>
+  <thead class="table-light"><tr><th>Código</th><th>Nombre</th><th></th></tr></thead>
   <tbody>
   {% for it in items %}
     <tr>
-      <td>{{ it.id }}</td><td>{{ it.nombre }}</td><td>{{ it.descripcion }}</td><td>{{ 'Sí' if it.activa else 'No' }}</td>
+      <td>{{ it.codigo }}</td><td>{{ it.nombre }}</td>
       <td class="d-flex gap-1">
         <a class="btn btn-sm btn-outline-primary" href="{{ url_for('admin.especialidad_form', item_id=it.id) }}">Editar</a>
         <form method="post" action="{{ url_for('admin.especialidad_eliminar', item_id=it.id) }}" onsubmit="return confirm('¿Eliminar?');">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
           <button class="btn btn-sm btn-outline-danger">Eliminar</button>
         </form>
       </td>
     </tr>
-  {% else %}<tr><td colspan="5" class="text-muted text-center py-3">Sin registros.</td></tr>{% endfor %}
+  {% else %}<tr><td colspan="3" class="text-muted text-center py-3">Sin registros.</td></tr>{% endfor %}
   </tbody>
-</table>
-</div></div>
+</table></div></div>
 {% endblock %}

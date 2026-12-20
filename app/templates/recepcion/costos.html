@@ -5,15 +5,15 @@
 <div class="row g-3">
   <div class="col-lg-6">
     <div class="card shadow-sm h-100">
-      <div class="card-header bg-white fw-semibold">Tarifas</div>
+      <div class="card-header bg-white fw-semibold">Tipos de consulta</div>
       <div class="table-responsive">
         <table class="table table-sm mb-0">
-          <thead class="table-light"><tr><th>Tipo consulta</th><th>Categoría</th><th>Costo</th></tr></thead>
+          <thead class="table-light"><tr><th>Código</th><th>Nombre</th><th>Costo</th><th>Duración</th></tr></thead>
           <tbody>
             {% for t in tarifas %}
-            <tr><td>{{ t.tipo_consulta }}</td><td>{{ t.categoria_paciente }}</td><td>${{ '%.0f'|format(t.costo) }}</td></tr>
+            <tr><td>{{ t.codigo }}</td><td>{{ t.tipo_consulta }}</td><td>${{ '%.0f'|format(t.costo) }}</td><td>{{ t.duracion_minutos }} min</td></tr>
             {% else %}
-            <tr><td colspan="3" class="text-muted text-center">Sin tarifas.</td></tr>
+            <tr><td colspan="4" class="text-muted text-center">Sin tipos de consulta.</td></tr>
             {% endfor %}
           </tbody>
         </table>
@@ -22,13 +22,13 @@
   </div>
   <div class="col-lg-6">
     <div class="card shadow-sm mb-3">
-      <div class="card-header bg-white fw-semibold">Descuentos / beneficios</div>
+      <div class="card-header bg-white fw-semibold">Descuentos por convenio</div>
       <div class="table-responsive">
         <table class="table table-sm mb-0">
-          <thead class="table-light"><tr><th>Nombre</th><th>%</th><th>Categoría</th><th>Activo</th></tr></thead>
+          <thead class="table-light"><tr><th>Convenio</th><th>Tipo consulta</th><th>Nombre</th><th>%</th></tr></thead>
           <tbody>
             {% for d in descuentos %}
-            <tr><td>{{ d.nombre }}</td><td>{{ d.porcentaje }}%</td><td>{{ d.categoria_aplicable }}</td><td>{{ 'Sí' if d.activo else 'No' }}</td></tr>
+            <tr><td>{{ d.codigo_convenio }}</td><td>{{ d.codigo_tipo }}</td><td>{{ d.nombre }}</td><td>{{ d.porcentaje }}%</td></tr>
             {% else %}
             <tr><td colspan="4" class="text-muted text-center">Sin descuentos.</td></tr>
             {% endfor %}
@@ -40,12 +40,12 @@
       <div class="card-header bg-white fw-semibold">Convenios</div>
       <div class="table-responsive">
         <table class="table table-sm mb-0">
-          <thead class="table-light"><tr><th>Nombre</th><th>Aseguradora</th><th>Descuento</th></tr></thead>
+          <thead class="table-light"><tr><th>Código</th><th>Empresa</th><th>NIT</th><th>Vigencia</th></tr></thead>
           <tbody>
             {% for c in convenios %}
-            <tr><td>{{ c.nombre }}</td><td>{{ c.aseguradora_nombre or '-' }}</td><td>{{ c.descuento_porcentaje }}%</td></tr>
+            <tr><td>{{ c.codigo }}</td><td>{{ c.nombre }}</td><td>{{ c.nit_empresa }}</td><td>{{ c.fecha_inicio }} a {{ c.fecha_fin }}</td></tr>
             {% else %}
-            <tr><td colspan="3" class="text-muted text-center">Sin convenios.</td></tr>
+            <tr><td colspan="4" class="text-muted text-center">Sin convenios.</td></tr>
             {% endfor %}
           </tbody>
         </table>

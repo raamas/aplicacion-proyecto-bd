@@ -7,6 +7,7 @@
     <div class="card shadow-sm">
       <div class="card-body">
         <form method="post" class="row g-3">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
           <div class="col-12">
             <label class="form-label">Identificación del paciente</label>
             <input class="form-control" name="identificacion" value="{{ identificacion }}" required>
@@ -14,14 +15,12 @@
           <div class="col-12">
             <label class="form-label">Tipo de consulta</label>
             <select class="form-select" name="tipo_consulta">
-              {% for t in ['General','Especialista','Control'] %}
-              <option value="{{ t }}" {% if tipo_consulta==t %}selected{% endif %}>{{ t }}</option>
+              {% for t in tipos_consulta %}
+              <option value="{{ t.codigo }}" {% if tipo_consulta|string == t.codigo|string %}selected{% endif %}>{{ t.tipo_consulta }} - ${{ t.costo }}</option>
               {% endfor %}
             </select>
           </div>
-          <div class="col-12">
-            <button class="btn btn-primary">Calcular</button>
-          </div>
+          <div class="col-12"><button class="btn btn-primary">Calcular</button></div>
         </form>
       </div>
     </div>

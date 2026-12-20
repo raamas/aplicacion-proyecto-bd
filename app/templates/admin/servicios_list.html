@@ -2,22 +2,25 @@
 {% block title %}Servicios - Admin{% endblock %}
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3">
-  <h1 class="h3 mb-0">Servicios adicionales</h1>
+  <h1 class="h3 mb-0">Servicios</h1>
   <a class="btn btn-primary" href="{{ url_for('admin.servicio_form') }}">Nuevo</a>
 </div>
 <div class="card shadow-sm"><div class="table-responsive">
 <table class="table table-hover mb-0">
-  <thead class="table-light"><tr><th>ID</th><th>Nombre</th><th>Costo</th><th>Activo</th><th></th></tr></thead>
+  <thead class="table-light"><tr><th>Código</th><th>Nombre</th><th>Costo</th><th></th></tr></thead>
   <tbody>
   {% for it in items %}
     <tr>
-      <td>{{ it.id }}</td><td>{{ it.nombre }}</td><td>${{ '%.0f'|format(it.costo) }}</td><td>{{ 'Sí' if it.activo else 'No' }}</td>
+      <td>{{ it.codigo }}</td><td>{{ it.nombre }}</td><td>${{ '%.0f'|format(it.costo) }}</td>
       <td class="d-flex gap-1">
         <a class="btn btn-sm btn-outline-primary" href="{{ url_for('admin.servicio_form', item_id=it.id) }}">Editar</a>
-        <form method="post" action="{{ url_for('admin.servicio_eliminar', item_id=it.id) }}" onsubmit="return confirm('¿Eliminar?');"><button class="btn btn-sm btn-outline-danger">Eliminar</button></form>
+        <form method="post" action="{{ url_for('admin.servicio_eliminar', item_id=it.id) }}" onsubmit="return confirm('¿Eliminar?');">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+          <button class="btn btn-sm btn-outline-danger">Eliminar</button>
+        </form>
       </td>
     </tr>
-  {% else %}<tr><td colspan="5" class="text-muted text-center py-3">Sin registros.</td></tr>{% endfor %}
+  {% else %}<tr><td colspan="4" class="text-muted text-center py-3">Sin registros.</td></tr>{% endfor %}
   </tbody>
 </table></div></div>
 {% endblock %}

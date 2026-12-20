@@ -19,6 +19,7 @@
       <div class="card-header bg-white fw-semibold">Agregar servicio</div>
       <div class="card-body">
         <form method="post" class="row g-3">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
           <div class="col-12">
             <label class="form-label">Servicio</label>
             <select class="form-select" name="servicio_id" required {% if factura %}disabled{% endif %}>

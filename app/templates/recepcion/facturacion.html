@@ -9,6 +9,7 @@
       <div class="card-header bg-white fw-semibold">Generar factura</div>
       <div class="card-body">
         <form method="post" action="{{ url_for('recepcion.factura_generar') }}" class="row g-3">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
           <div class="col-12">
             <label class="form-label">Cita / consulta</label>
             <select class="form-select" name="cita_id" required>

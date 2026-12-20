@@ -1,23 +1,26 @@
 {% extends "base.html" %}
-{% block title %}Tarifas - Admin{% endblock %}
+{% block title %}Tipos de consulta - Admin{% endblock %}
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3">
-  <h1 class="h3 mb-0">Tarifas</h1>
-  <a class="btn btn-primary" href="{{ url_for('admin.tarifa_form') }}">Nueva</a>
+  <h1 class="h3 mb-0">Tipos de consulta</h1>
+  <a class="btn btn-primary" href="{{ url_for('admin.tarifa_form') }}">Nuevo</a>
 </div>
 <div class="card shadow-sm"><div class="table-responsive">
 <table class="table table-hover mb-0">
-  <thead class="table-light"><tr><th>ID</th><th>Tipo consulta</th><th>Categoría</th><th>Costo</th><th>Descripción</th><th></th></tr></thead>
+  <thead class="table-light"><tr><th>Código</th><th>Nombre</th><th>Costo</th><th>Duración</th><th></th></tr></thead>
   <tbody>
   {% for it in items %}
     <tr>
-      <td>{{ it.id }}</td><td>{{ it.tipo_consulta }}</td><td>{{ it.categoria_paciente }}</td><td>${{ '%.0f'|format(it.costo) }}</td><td>{{ it.descripcion }}</td>
+      <td>{{ it.codigo }}</td><td>{{ it.tipo_consulta }}</td><td>${{ '%.0f'|format(it.costo) }}</td><td>{{ it.duracion_minutos }} min</td>
       <td class="d-flex gap-1">
         <a class="btn btn-sm btn-outline-primary" href="{{ url_for('admin.tarifa_form', item_id=it.id) }}">Editar</a>
-        <form method="post" action="{{ url_for('admin.tarifa_eliminar', item_id=it.id) }}" onsubmit="return confirm('¿Eliminar?');"><button class="btn btn-sm btn-outline-danger">Eliminar</button></form>
+        <form method="post" action="{{ url_for('admin.tarifa_eliminar', item_id=it.id) }}" onsubmit="return confirm('¿Eliminar?');">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+          <button class="btn btn-sm btn-outline-danger">Eliminar</button>
+        </form>
       </td>
     </tr>
-  {% else %}<tr><td colspan="6" class="text-muted text-center py-3">Sin registros.</td></tr>{% endfor %}
+  {% else %}<tr><td colspan="5" class="text-muted text-center py-3">Sin registros.</td></tr>{% endfor %}
   </tbody>
 </table></div></div>
 {% endblock %}

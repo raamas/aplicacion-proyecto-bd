@@ -5,12 +5,13 @@
 <div class="card shadow-sm">
   <div class="card-body">
     <form method="post" class="row g-3">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
       <div class="col-md-6">
         <label class="form-label">Paciente *</label>
         <select class="form-select" name="paciente_id" required>
           <option value="">Seleccione...</option>
           {% for p in pacientes %}
-          <option value="{{ p.id }}" {% if cita.paciente_id|string == p.id|string %}selected{% endif %}>{{ p.identificacion }} - {{ p.nombre }} {{ p.apellido }} ({{ p.categoria }})</option>
+          <option value="{{ p.identificacion }}" {% if cita.paciente_id|string == p.identificacion|string %}selected{% endif %}>{{ p.identificacion }} - {{ p.nombre }} {{ p.apellido }} ({{ p.categoria }})</option>
           {% endfor %}
         </select>
       </div>
@@ -19,7 +20,7 @@
         <select class="form-select" name="medico_id" required>
           <option value="">Seleccione...</option>
           {% for m in medicos %}
-          <option value="{{ m.id }}" {% if (cita.medico_id|string == m.id|string) or (request.args.get('medico_id')|string == m.id|string) %}selected{% endif %}>{{ m.nombre }} {{ m.apellido }} - {{ m.especialidad_nombre }}</option>
+          <option value="{{ m.identificacion }}" {% if (cita.medico_id|string == m.identificacion|string) or (request.args.get('medico_id')|string == m.identificacion|string) %}selected{% endif %}>{{ m.nombre }} {{ m.apellido }} - {{ m.especialidad_nombre }}</option>
           {% endfor %}
         </select>
       </div>
@@ -34,8 +35,9 @@
       <div class="col-md-3">
         <label class="form-label">Tipo de consulta *</label>
         <select class="form-select" name="tipo_consulta" required>
-          {% for t in ['General','Especialista','Control'] %}
-          <option value="{{ t }}" {% if cita.tipo_consulta==t %}selected{% endif %}>{{ t }}</option>
+          <option value="">Seleccione...</option>
+          {% for t in tipos_consulta %}
+          <option value="{{ t.codigo }}" {% if cita.tipo_consulta|string == t.codigo|string %}selected{% endif %}>{{ t.tipo_consulta }} - ${{ t.costo }}</option>
           {% endfor %}
         </select>
       </div>

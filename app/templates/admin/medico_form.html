@@ -4,16 +4,25 @@
 <h1 class="h3 mb-3">{{ 'Editar' if item_id else 'Nuevo' }} médico</h1>
 <div class="card shadow-sm"><div class="card-body">
 <form method="post" class="row g-3">
-  <div class="col-md-4"><label class="form-label">Nombre *</label><input class="form-control" name="nombre" value="{{ item.nombre or '' }}" required></div>
-  <div class="col-md-4"><label class="form-label">Apellido *</label><input class="form-control" name="apellido" value="{{ item.apellido or '' }}" required></div>
+  <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+  <div class="col-md-4"><label class="form-label">Identificación *</label><input class="form-control" name="identificacion" value="{{ item.identificacion or item.id or '' }}" maxlength="20" required></div>
+  <div class="col-md-4"><label class="form-label">Nombre *</label><input class="form-control" name="nombre" value="{{ item.nombre or item.nombres or '' }}" required></div>
+  <div class="col-md-4"><label class="form-label">Apellido *</label><input class="form-control" name="apellido" value="{{ item.apellido or item.apellidos or '' }}" required></div>
+  <div class="col-md-4"><label class="form-label">Registro médico *</label><input class="form-control" name="registro_medico" value="{{ item.registro_medico or '' }}" maxlength="30"></div>
   <div class="col-md-4">
     <label class="form-label">Especialidad *</label>
     <select class="form-select" name="especialidad_id" required>
       <option value="">Seleccione...</option>
-      {% for e in especialidades %}<option value="{{ e.id }}" {% if item.especialidad_id==e.id %}selected{% endif %}>{{ e.nombre }}</option>{% endfor %}
+      {% for e in especialidades %}<option value="{{ e.codigo }}" {% if item.especialidad_id|string == e.codigo|string %}selected{% endif %}>{{ e.nombre }}</option>{% endfor %}
     </select>
   </div>
-  <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" name="activo" id="activo" {% if item.activo is not defined or item.activo %}checked{% endif %}><label class="form-check-label" for="activo">Activo</label></div></div>
+  <div class="col-md-4">
+    <label class="form-label">Supervisor</label>
+    <select class="form-select" name="id_supervisor">
+      <option value="">(Ninguno)</option>
+      {% for m in medicos %}<option value="{{ m.identificacion }}" {% if item.id_supervisor|string == m.identificacion|string %}selected{% endif %}>{{ m.nombre }} {{ m.apellido }}</option>{% endfor %}
+    </select>
+  </div>
   <div class="col-12"><button class="btn btn-primary">Guardar</button> <a class="btn btn-outline-secondary" href="{{ url_for('admin.medicos_list') }}">Cancelar</a></div>
 </form></div></div>
 {% endblock %}
