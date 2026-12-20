@@ -14,10 +14,15 @@
         <p class="mb-1"><strong>Fecha:</strong> {{ factura.fecha }}</p>
       </div>
       <div class="col-md-6">
+        <p class="mb-1"><strong>Costo consulta:</strong> ${{ '%.0f'|format(factura.costo_consulta) }}</p>
+        <p class="mb-1"><strong>Servicios adicionales:</strong> ${{ '%.0f'|format(factura.total_cargos) }}</p>
         <p class="mb-1"><strong>Subtotal:</strong> ${{ '%.0f'|format(factura.subtotal) }}</p>
         <p class="mb-1"><strong>Descuento:</strong> {{ factura.descuento_porcentaje }}% (${{ '%.0f'|format(factura.descuento_valor) }})</p>
         <p class="h5"><strong>Total:</strong> ${{ '%.0f'|format(factura.total) }}</p>
-        <p class="mb-0"><span class="badge text-bg-success">{{ factura.estado }}</span></p>
+        <p class="mb-0">
+          <span class="badge text-bg-{{ 'success' if factura.estado=='pagada' else 'warning' }}">{{ factura.estado }}</span>
+          {% if factura.deuda_id %}<span class="text-muted small">deuda #{{ factura.deuda_id }}</span>{% endif %}
+        </p>
       </div>
     </div>
   </div>

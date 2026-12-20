@@ -8,19 +8,21 @@
       <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
       <div class="col-md-4">
         <label class="form-label">Identificación *</label>
-        <input class="form-control" name="identificacion" value="{{ paciente.identificacion or '' }}" maxlength="20" required>
+        <input class="form-control" name="identificacion" value="{{ paciente.identificacion or '' }}" maxlength="20"
+               {% if modo == 'editar' %}readonly{% endif %} required>
+        {% if modo == 'editar' %}<div class="form-text">Es la clave del paciente: no se puede modificar.</div>{% endif %}
       </div>
       <div class="col-md-4">
-        <label class="form-label">Nombre *</label>
+        <label class="form-label">Nombre(s) *</label>
         <input class="form-control" name="nombre" value="{{ paciente.nombre or paciente.nombres or '' }}" required>
       </div>
       <div class="col-md-4">
-        <label class="form-label">Apellido *</label>
+        <label class="form-label">Apellido(s) *</label>
         <input class="form-control" name="apellido" value="{{ paciente.apellido or paciente.apellidos or '' }}" required>
       </div>
       <div class="col-md-4">
         <label class="form-label">Fecha de nacimiento *</label>
-        <input type="date" class="form-control" name="fecha_nacimiento" value="{{ paciente.fecha_nacimiento or '1990-01-01' }}" required>
+        <input type="date" class="form-control" name="fecha_nacimiento" value="{{ paciente.fecha_nacimiento or '' }}" required>
       </div>
       <div class="col-md-4">
         <label class="form-label">Categoría *</label>
@@ -31,12 +33,58 @@
         </select>
       </div>
       <div class="col-md-4">
+        <label class="form-label">Teléfono</label>
+        <input class="form-control" name="telefono" value="{{ paciente.telefono or '' }}" maxlength="15" placeholder="paciente_telefono">
+      </div>
+      <div class="col-md-4"><label class="form-label">Calle *</label><input class="form-control" name="calle" value="{{ paciente.calle or '' }}" required></div>
+      <div class="col-md-4"><label class="form-label">Barrio *</label><input class="form-control" name="barrio" value="{{ paciente.barrio or '' }}" required></div>
+      <div class="col-md-4"><label class="form-label">Ciudad *</label><input class="form-control" name="ciudad" value="{{ paciente.ciudad or 'Tuluá' }}" required></div>
+
+      <div class="col-12"><hr class="my-1"><div class="text-muted small">
+        Datos del subtipo según la categoría: <strong>afiliado</strong> usa la tabla
+        <code>afiliado</code>, <strong>convenio</strong> usa <code>paciente_convenio</code>.
+      </div></div>
+
+      <div class="col-md-4">
+        <label class="form-label">Aseguradora (si es afiliado)</label>
+        <select class="form-select" name="aseguradora_id">
+          <option value="">—</option>
+          {% for a in aseguradoras %}
+          <option value="{{ a.codigo }}" {% if paciente.aseguradora_id == a.codigo %}selected{% endif %}>{{ a.nombre }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">N° de afiliación</label>
+        <input class="form-control" name="numero_afiliacion" value="{{ paciente.numero_afiliacion or '' }}" maxlength="30">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Convenio (si es convenio)</label>
+        <select class="form-select" name="codigo_convenio">
+          <option value="">—</option>
+          {% for c in convenios %}
+          <option value="{{ c.codigo }}" {% if paciente.codigo_convenio == c.codigo %}selected{% endif %}>{{ c.codigo }} - {{ c.nombre }} ({{ c.descuento_porcentaje }}%)</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Código de carnet</label>
+        <input class="form-control" name="codigo_carnet" value="{{ paciente.codigo_carnet or '' }}" maxlength="30">
+      </div>
+      <div class="col-md-4">
         <label class="form-label">Codeudor (identificación)</label>
         <input class="form-control" name="id_codeudor" value="{{ paciente.id_codeudor or '' }}" maxlength="20">
       </div>
-      <div class="col-md-4"><label class="form-label">Calle *</label><input class="form-control" name="calle" value="{{ paciente.calle or 'SIN CALLE' }}" required></div>
-      <div class="col-md-4"><label class="form-label">Barrio *</label><input class="form-control" name="barrio" value="{{ paciente.barrio or 'SIN BARRIO' }}" required></div>
-      <div class="col-md-4"><label class="form-label">Ciudad *</label><input class="form-control" name="ciudad" value="{{ paciente.ciudad or 'SIN CIUDAD' }}" required></div>
+
+      {% if paciente.telefonos and paciente.telefonos|length > 1 %}
+      <div class="col-md-4">
+        <label class="form-label">Teléfonos registrados</label>
+        <ul class="list-unstyled mb-0 small text-muted">
+          {% for t in paciente.telefonos %}<li>{{ t }}</li>{% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+
       <div class="col-12">
         <button class="btn btn-primary">Guardar</button>
         <a class="btn btn-outline-secondary" href="{{ url_for('recepcion.pacientes_list') }}">Cancelar</a>

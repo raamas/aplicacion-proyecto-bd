@@ -22,7 +22,32 @@
       </div>
     </div>
   </div>
+  <div class="col-md-4">
+    <div class="card shadow-sm card-stat" style="border-left-color:#dc3545;">
+      <div class="card-body">
+        <div class="text-muted small">Cartera pendiente</div>
+        <div class="h4 mb-0">${{ '%.0f'|format(total_cartera) }}</div>
+        <div class="small text-muted">{{ cartera|length }} paciente(s) con deuda</div>
+      </div>
+    </div>
+  </div>
 </div>
+
+{% if cartera %}
+<div class="card shadow-sm mb-4">
+  <div class="card-header bg-white fw-semibold">Deudas pendientes por paciente (deuda + factura + consulta)</div>
+  <div class="table-responsive">
+    <table class="table table-sm mb-0">
+      <thead class="table-light"><tr><th>Paciente</th><th>Deudas</th><th>Total pendiente</th><th>Último registro</th></tr></thead>
+      <tbody>
+        {% for c in cartera %}
+        <tr><td>{{ c.paciente_id }} - {{ c.paciente_nombre }}</td><td>{{ c.deudas }}</td><td>${{ '%.0f'|format(c.total_pendiente) }}</td><td>{{ c.ultima_fecha }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
 
 <div class="row g-3">
   {% set links = [

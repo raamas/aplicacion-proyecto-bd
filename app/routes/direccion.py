@@ -12,7 +12,10 @@ def dashboard():
     tasa = reportes_service.tasa_cancelacion()
     hoy = date.today()
     ingresos = reportes_service.ingresos_mensuales_servicios(hoy.year, hoy.month)
-    return render_template("direccion/dashboard.html", tasa=tasa, ingresos=ingresos, hoy=hoy)
+    cartera = reportes_service.cartera_pendiente()
+    total_cartera = sum(float(c["total_pendiente"]) for c in cartera)
+    return render_template("direccion/dashboard.html", tasa=tasa, ingresos=ingresos, hoy=hoy,
+                           cartera=cartera, total_cartera=total_cartera)
 
 
 @direccion_bp.route("/servicios")

@@ -13,27 +13,35 @@
 </div>
 
 <div class="row g-3 mb-4">
-  <div class="col-md-4">
+  <div class="col-md-3">
     <div class="card card-stat shadow-sm">
       <div class="card-body">
-        <div class="text-muted small">Citas de hoy</div>
-        <div class="h4 mb-0">{{ citas_hoy|length }}</div>
+        <div class="text-muted small">Consultas de hoy</div>
+        <div class="h4 mb-0">{{ resumen.total if resumen else 0 }}</div>
       </div>
     </div>
   </div>
-  <div class="col-md-4">
+  <div class="col-md-3">
     <div class="card card-stat shadow-sm" style="border-left-color:#198754;">
       <div class="card-body">
         <div class="text-muted small">En curso</div>
-        <div class="h4 mb-0">{{ citas_hoy|selectattr('estado','equalto','en_curso')|list|length }}</div>
+        <div class="h4 mb-0">{{ resumen.en_curso if resumen else 0 }}</div>
       </div>
     </div>
   </div>
-  <div class="col-md-4">
+  <div class="col-md-3">
+    <div class="card card-stat shadow-sm" style="border-left-color:#0dcaf0;">
+      <div class="card-body">
+        <div class="text-muted small">Turnos sin cita</div>
+        <div class="h4 mb-0">{{ resumen.turnos if resumen else 0 }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-3">
     <div class="card card-stat shadow-sm" style="border-left-color:#dc3545;">
       <div class="card-body">
         <div class="text-muted small">Canceladas hoy</div>
-        <div class="h4 mb-0">{{ citas_hoy|selectattr('estado','equalto','cancelada')|list|length }}</div>
+        <div class="h4 mb-0">{{ resumen.canceladas if resumen else 0 }}</div>
       </div>
     </div>
   </div>
@@ -57,7 +65,7 @@
           <td>{{ c.hora }}</td>
           <td>{{ c.paciente_nombre }}</td>
           <td>{{ c.medico_nombre }}</td>
-          <td>{{ c.tipo_consulta }}</td>
+          <td>{{ c.tipo_nombre }}</td>
           <td>
             <span class="badge text-bg-{{ 'secondary' if c.estado=='agendada' else 'primary' if c.estado=='en_curso' else 'success' if c.estado in ['atendida','facturada'] else 'danger' }}">{{ c.estado }}</span>
             {% if c.es_turno %}<span class="badge text-bg-info">turno</span>{% endif %}

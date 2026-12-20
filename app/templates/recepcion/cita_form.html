@@ -32,18 +32,15 @@
         <label class="form-label">Hora *</label>
         <input type="time" class="form-control" name="hora" value="{{ request.args.get('hora', cita.hora or '') }}" required>
       </div>
-      <div class="col-md-3">
+      <div class="col-md-6">
         <label class="form-label">Tipo de consulta *</label>
         <select class="form-select" name="tipo_consulta" required>
           <option value="">Seleccione...</option>
           {% for t in tipos_consulta %}
-          <option value="{{ t.codigo }}" {% if cita.tipo_consulta|string == t.codigo|string %}selected{% endif %}>{{ t.tipo_consulta }} - ${{ t.costo }}</option>
+          <option value="{{ t.codigo }}" {% if cita.tipo_consulta|string == t.codigo|string %}selected{% endif %}>{{ t.nombre }} - ${{ t.costo }} ({{ t.duracion_minutos }} min)</option>
           {% endfor %}
         </select>
-      </div>
-      <div class="col-md-3">
-        <label class="form-label">Motivo</label>
-        <input class="form-control" name="motivo" value="{{ cita.motivo or '' }}">
+        <div class="form-text">El costo base y el descuento del convenio se toman del catálogo al agendar.</div>
       </div>
       <div class="col-12">
         <button class="btn btn-primary">{{ 'Agendar' if modo=='agendar' else 'Asignar turno' }}</button>

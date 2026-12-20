@@ -7,11 +7,14 @@
 </div>
 <div class="card shadow-sm"><div class="table-responsive">
 <table class="table table-hover mb-0">
-  <thead class="table-light"><tr><th>Identificación</th><th>Nombre</th><th>Registro</th><th>Especialidad</th><th></th></tr></thead>
+  <thead class="table-light"><tr><th>Identificación</th><th>Nombre</th><th>Registro</th><th>Especialidades</th><th>Teléfono</th><th>Supervisor</th><th></th></tr></thead>
   <tbody>
   {% for it in items %}
     <tr>
-      <td>{{ it.identificacion }}</td><td>{{ it.nombre }} {{ it.apellido }}</td><td>{{ it.registro_medico }}</td><td>{{ it.especialidad_nombre or '-' }}</td>
+      <td>{{ it.identificacion }}</td><td>{{ it.nombre }} {{ it.apellido }}</td><td>{{ it.registro_medico }}</td>
+      <td class="small">{{ it.especialidades|join(', ') if it.especialidades else '-' }}</td>
+      <td>{{ it.telefono or '-' }}</td>
+      <td class="small">{{ it.supervisor_nombre or '-' }}</td>
       <td class="d-flex gap-1">
         <a class="btn btn-sm btn-outline-primary" href="{{ url_for('admin.medico_form', item_id=it.id) }}">Editar</a>
         <form method="post" action="{{ url_for('admin.medico_eliminar', item_id=it.id) }}" onsubmit="return confirm('¿Eliminar?');">
@@ -20,7 +23,7 @@
         </form>
       </td>
     </tr>
-  {% else %}<tr><td colspan="5" class="text-muted text-center py-3">Sin registros.</td></tr>{% endfor %}
+  {% else %}<tr><td colspan="6" class="text-muted text-center py-3">Sin registros.</td></tr>{% endfor %}
   </tbody>
 </table></div></div>
 {% endblock %}

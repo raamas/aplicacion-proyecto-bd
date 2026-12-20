@@ -11,13 +11,27 @@
 </div></div>
 <div class="card shadow-sm"><div class="table-responsive">
 <table class="table mb-0">
-  <thead class="table-light"><tr><th>Médico</th><th>Total citas</th><th>Atendidas</th><th>En curso</th><th>Canceladas</th></tr></thead>
+  <thead class="table-light"><tr><th>Médico</th><th>Total citas</th><th>Atendidas</th><th>En curso</th><th>Canceladas</th><th>Min. agenda</th><th>Min. usados</th><th>Ocupación</th></tr></thead>
   <tbody>
     {% for f in filas %}
-    <tr><td>{{ f.medico_nombre }}</td><td>{{ f.total_citas }}</td><td>{{ f.atendidas }}</td><td>{{ f.en_curso }}</td><td>{{ f.canceladas }}</td></tr>
+    <tr>
+      <td>{{ f.medico_nombre }}</td><td>{{ f.total_citas }}</td><td>{{ f.atendidas }}</td>
+      <td>{{ f.en_curso }}</td><td>{{ f.canceladas }}</td>
+      <td>{{ f.minutos_disponibles }}</td><td>{{ f.minutos_agendados }}</td>
+      <td>
+        <div class="progress" style="height:16px; min-width:90px;">
+          <div class="progress-bar {{ 'bg-success' if f.porcentaje_ocupacion >= 60 else 'bg-warning' }}"
+               style="width: {{ [f.porcentaje_ocupacion, 100]|min }}%">{{ f.porcentaje_ocupacion }}%</div>
+        </div>
+      </td>
+    </tr>
     {% else %}
-    <tr><td colspan="5" class="text-muted text-center py-3">Sin datos.</td></tr>
+    <tr><td colspan="8" class="text-muted text-center py-3">Sin datos.</td></tr>
     {% endfor %}
   </tbody>
 </table></div></div>
+<p class="text-muted small mt-2">
+  Ocupación = minutos de <code>tipo_consulta.duracion_minutos</code> agendados sobre los
+  minutos de <code>horario</code> del rango (las consultas canceladas no consumen agenda).
+</p>
 {% endblock %}

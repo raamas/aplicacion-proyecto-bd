@@ -4,7 +4,7 @@
 <div class="d-flex justify-content-between align-items-center mb-3">
   <div>
     <h1 class="h3 mb-0">Servicios de la consulta #{{ cita.id }}</h1>
-    <div class="text-muted">{{ cita.paciente_nombre }} · {{ cita.fecha }} {{ cita.hora }} · {{ cita.tipo_consulta }} · <span class="badge text-bg-secondary">{{ cita.estado }}</span></div>
+    <div class="text-muted">{{ cita.paciente_nombre }} · {{ cita.fecha }} {{ cita.hora }} · {{ cita.tipo_nombre }} · <span class="badge text-bg-secondary">{{ cita.estado }}</span></div>
   </div>
   <a class="btn btn-outline-secondary" href="{{ url_for('recepcion.citas_list') }}">Volver a citas</a>
 </div>

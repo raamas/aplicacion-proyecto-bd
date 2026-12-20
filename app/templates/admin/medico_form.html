@@ -8,7 +8,10 @@
   <div class="col-md-4"><label class="form-label">Identificación *</label><input class="form-control" name="identificacion" value="{{ item.identificacion or item.id or '' }}" maxlength="20" required></div>
   <div class="col-md-4"><label class="form-label">Nombre *</label><input class="form-control" name="nombre" value="{{ item.nombre or item.nombres or '' }}" required></div>
   <div class="col-md-4"><label class="form-label">Apellido *</label><input class="form-control" name="apellido" value="{{ item.apellido or item.apellidos or '' }}" required></div>
-  <div class="col-md-4"><label class="form-label">Registro médico *</label><input class="form-control" name="registro_medico" value="{{ item.registro_medico or '' }}" maxlength="30"></div>
+  <div class="col-md-4"><label class="form-label">Registro médico *</label><input class="form-control" name="registro_medico" value="{{ item.registro_medico or '' }}" maxlength="30" required></div>
+  <div class="col-md-4"><label class="form-label">Teléfono</label><input class="form-control" name="telefono" value="{{ item.telefono or '' }}" maxlength="15">
+    <div class="form-text">Se guarda en <code>medico_telefono</code> (un médico puede tener varios).</div>
+  </div>
   <div class="col-md-4">
     <label class="form-label">Especialidad *</label>
     <select class="form-select" name="especialidad_id" required>

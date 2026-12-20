@@ -32,11 +32,20 @@
       <div class="card-body">
         <p class="mb-1"><strong>Paciente:</strong> {{ resultado.paciente.nombre }} {{ resultado.paciente.apellido }} ({{ resultado.paciente.categoria }})</p>
         <p class="mb-1"><strong>Tipo de consulta:</strong> {{ resultado.tarifa.tipo_consulta }}</p>
-        <p class="mb-1"><strong>Costo base:</strong> ${{ '%.0f'|format(resultado.costo) }}</p>
+        <p class="mb-1"><strong>Costo consulta:</strong> ${{ '%.0f'|format(resultado.costo) }}</p>
         <p class="mb-1"><strong>Descuento:</strong> {{ resultado.descuento_porcentaje }}% {% if resultado.descuento_nombre %}({{ resultado.descuento_nombre }}){% endif %}</p>
         <p class="mb-1"><strong>Valor descuento:</strong> ${{ '%.0f'|format(resultado.descuento_valor) }}</p>
         <hr>
-        <p class="h5 mb-0">Total a pagar: ${{ '%.0f'|format(resultado.total) }}</p>
+        <p class="h5 mb-1">Total a pagar: ${{ '%.0f'|format(resultado.total) }}</p>
+        {% if resultado.paciente.aseguradora_nombre %}
+        <p class="mb-1 text-muted small">Afiliado a {{ resultado.paciente.aseguradora_nombre }} (n° {{ resultado.paciente.numero_afiliacion }})</p>
+        {% endif %}
+        {% if resultado.paciente.convenio_nombre %}
+        <p class="mb-1 text-muted small">Convenio {{ resultado.paciente.codigo_convenio }} - {{ resultado.paciente.convenio_nombre }} (carnet {{ resultado.paciente.codigo_carnet }})</p>
+        {% endif %}
+        {% if resultado.pendiente %}
+        <p class="mb-0 text-danger small"><strong>Cartera pendiente del paciente:</strong> ${{ '%.0f'|format(resultado.pendiente) }}</p>
+        {% endif %}
       </div>
     </div>
     {% elif resultado %}

@@ -20,3 +20,8 @@ def servicios_mas_solicitados(fecha_desde=None, fecha_hasta=None, limite=10):
 
 def tasa_cancelacion(fecha_desde=None, fecha_hasta=None):
     return repo("reportes").tasa_cancelacion(fecha_desde, fecha_hasta)
+
+
+def cartera_pendiente():
+    """Cartera por paciente (deudas PENDIENTES)."""
+    return repo("reportes").cartera_pendiente()

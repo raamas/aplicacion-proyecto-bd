@@ -10,6 +10,16 @@
   <div class="col-md-4"><label class="form-label">Nombre empresa *</label><input class="form-control" name="nombre" value="{{ item.nombre or '' }}" required></div>
   <div class="col-md-6"><label class="form-label">Fecha inicio *</label><input type="date" class="form-control" name="fecha_inicio" value="{{ item.fecha_inicio or '' }}" required></div>
   <div class="col-md-6"><label class="form-label">Fecha fin *</label><input type="date" class="form-control" name="fecha_fin" value="{{ item.fecha_fin or '' }}" required></div>
+  <div class="col-12">
+    <label class="form-label">Beneficios (uno por línea)</label>
+    <textarea class="form-control" name="beneficios" rows="3" placeholder="Cita prioritaria">{{ item.beneficios|join(', ') if item.beneficios else '' }}</textarea>
+    <div class="form-text">Se guardan en <code>convenio_beneficio</code> (tabla multivaluada del convenio).</div>
+  </div>
+  <div class="col-12">
+    <label class="form-label">Teléfonos de la empresa (uno por línea)</label>
+    <textarea class="form-control" name="telefonos" rows="2" placeholder="6022740001">{{ item.telefonos|join(', ') if item.telefonos else '' }}</textarea>
+    <div class="form-text">Se guardan en <code>empresa_telefono</code>.</div>
+  </div>
   <div class="col-12"><button class="btn btn-primary">Guardar</button> <a class="btn btn-outline-secondary" href="{{ url_for('admin.convenios_list') }}">Cancelar</a></div>
 </form></div></div>
 {% endblock %}

@@ -7,11 +7,11 @@
 </div>
 <div class="card shadow-sm"><div class="table-responsive">
 <table class="table table-hover mb-0">
-  <thead class="table-light"><tr><th>Código</th><th>Nombre</th><th></th></tr></thead>
+  <thead class="table-light"><tr><th>Código</th><th>Nombre</th><th>Pacientes afiliados</th><th></th></tr></thead>
   <tbody>
   {% for it in items %}
     <tr>
-      <td>{{ it.codigo }}</td><td>{{ it.nombre }}</td>
+      <td>{{ it.codigo }}</td><td>{{ it.nombre }}</td><td>{{ it.total_afiliados }}</td>
       <td class="d-flex gap-1">
         <a class="btn btn-sm btn-outline-primary" href="{{ url_for('admin.aseguradora_form', item_id=it.id) }}">Editar</a>
         <form method="post" action="{{ url_for('admin.aseguradora_eliminar', item_id=it.id) }}" onsubmit="return confirm('¿Eliminar?');">
@@ -20,7 +20,7 @@
         </form>
       </td>
     </tr>
-  {% else %}<tr><td colspan="3" class="text-muted text-center py-3">Sin registros.</td></tr>{% endfor %}
+  {% else %}<tr><td colspan="4" class="text-muted text-center py-3">Sin registros.</td></tr>{% endfor %}
   </tbody>
 </table></div></div>
 {% endblock %}

@@ -4,10 +4,10 @@
 <h1 class="h3 mb-3">Servicios (consulta)</h1>
 <div class="card shadow-sm"><div class="table-responsive">
 <table class="table mb-0">
-  <thead class="table-light"><tr><th>ID</th><th>Nombre</th><th>Costo</th><th>Activo</th></tr></thead>
+  <thead class="table-light"><tr><th>Código</th><th>Nombre</th><th>Costo</th><th>Veces cobrado</th></tr></thead>
   <tbody>
     {% for it in items %}
-    <tr><td>{{ it.id }}</td><td>{{ it.nombre }}</td><td>${{ '%.0f'|format(it.costo) }}</td><td>{{ 'Sí' if it.activo else 'No' }}</td></tr>
+    <tr><td>{{ it.codigo }}</td><td>{{ it.nombre }}</td><td>${{ '%.0f'|format(it.costo) }}</td><td>{{ it.veces_facturado }}</td></tr>
     {% else %}<tr><td colspan="4" class="text-muted text-center py-3">Sin registros.</td></tr>{% endfor %}
   </tbody>
 </table></div></div>

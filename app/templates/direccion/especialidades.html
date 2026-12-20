@@ -4,11 +4,11 @@
 <h1 class="h3 mb-3">Especialidades (consulta)</h1>
 <div class="card shadow-sm"><div class="table-responsive">
 <table class="table mb-0">
-  <thead class="table-light"><tr><th>ID</th><th>Nombre</th><th>Descripción</th><th>Activa</th></tr></thead>
+  <thead class="table-light"><tr><th>Código</th><th>Nombre</th><th>Médicos que la atienden</th></tr></thead>
   <tbody>
     {% for it in items %}
-    <tr><td>{{ it.id }}</td><td>{{ it.nombre }}</td><td>{{ it.descripcion }}</td><td>{{ 'Sí' if it.activa else 'No' }}</td></tr>
-    {% else %}<tr><td colspan="4" class="text-muted text-center py-3">Sin registros.</td></tr>{% endfor %}
+    <tr><td>{{ it.codigo }}</td><td>{{ it.nombre }}</td><td>{{ it.total_medicos }}</td></tr>
+    {% else %}<tr><td colspan="3" class="text-muted text-center py-3">Sin registros.</td></tr>{% endfor %}
   </tbody>
 </table></div></div>
 {% endblock %}

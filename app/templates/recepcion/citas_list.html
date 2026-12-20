@@ -39,8 +39,11 @@
           <td>{{ c.hora }}</td>
           <td>{{ c.paciente_nombre }}</td>
           <td>{{ c.medico_nombre }}</td>
-          <td>{{ c.tipo_consulta }} {% if c.es_turno %}<span class="badge text-bg-info">turno</span>{% endif %}</td>
-          <td><span class="badge text-bg-{{ 'secondary' if c.estado=='agendada' else 'primary' if c.estado=='en_curso' else 'success' if c.estado in ['atendida','facturada'] else 'danger' }}">{{ c.estado }}</span></td>
+          <td>{{ c.tipo_nombre }}</td>
+          <td>
+            <span class="badge text-bg-{{ 'secondary' if c.estado=='agendada' else 'primary' if c.estado=='en_curso' else 'success' if c.estado in ['atendida','facturada'] else 'danger' }}">{{ c.estado }}</span>
+            {% if c.es_turno %}<span class="badge text-bg-info">turno {{ c.numero_turno }}</span>{% endif %}
+          </td>
           <td>
             <div class="d-flex flex-wrap gap-1">
               {% if c.estado == 'agendada' %}
