@@ -6,6 +6,24 @@ def create_app(config_class=Config):
     app = Flask(__name__)
     app.config.from_object(config_class)
 
+    # CSRF basico sin dependencias extra: token en sesion + campo oculto en formularios POST.
+    import secrets
+    from flask import request, session, abort
+
+    @app.before_request
+    def _csrf_protect():
+        if "csrf_token" not in session:
+            session["csrf_token"] = secrets.token_hex(16)
+        if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+            token = session.get("csrf_token")
+            sent = request.form.get("_csrf_token") or request.headers.get("X-CSRF-Token")
+            if not token or not sent or sent != token:
+                abort(400, description="CSRF token invalido o ausente.")
+
+    @app.context_processor
+    def inject_csrf():
+        return {"csrf_token": session.get("csrf_token", "")}
+
     from app.repo_provider import configure as configure_repos
     configure_repos(app.config["DATA_BACKEND"])
 
