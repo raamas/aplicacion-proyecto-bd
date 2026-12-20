@@ -10,8 +10,8 @@ def ingresos_mensuales_servicios(anio, mes):
     return repo("reportes").ingresos_mensuales_servicios(anio, mes)
 
 
-def ocupacion_medicos(fecha_desde=None, fecha_hasta=None):
-    return repo("reportes").ocupacion_medicos(fecha_desde, fecha_hasta)
+def ocupacion_medicos(fecha_desde=None, fecha_hasta=None, especialidad_id=None):
+    return repo("reportes").ocupacion_medicos(fecha_desde, fecha_hasta, especialidad_id)
 
 
 def servicios_mas_solicitados(fecha_desde=None, fecha_hasta=None, limite=10):

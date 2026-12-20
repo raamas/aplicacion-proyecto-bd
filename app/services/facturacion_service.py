@@ -6,9 +6,10 @@ Cómo se llega al total a pagar:
   2. El descuento lo da `descuento_convenio` cuando el paciente tiene convenio
      vigente (`paciente_convenio`) y existe descuento para ese tipo de consulta.
   3. Los servicios adicionales se suman desde `cargo`.
-  4. La `factura` no almacena importes: se derivan de consulta + cargo. Por eso
-     al facturar solo se guardan `costo_aplicado` y `descuento_aplicado` en la
-     consulta, dentro de la misma transacción del INSERT de la factura.
+  4. La `factura` no almacena importes: se derivan de consulta + cargo. El
+     costo y el descuento quedan congelados en la consulta al agendarla
+     (`costo_aplicado`, `descuento_aplicado`) y el descuento se aplica solo al
+     costo de la consulta.
 """
 from datetime import date
 from app.repo_provider import repo
@@ -91,6 +92,8 @@ def agregar_cargo_cita(cita_id, servicio_id, cantidad):
 
     if repo("facturacion").obtener_factura_por_cita(cita_id):
         return {"ok": False, "errores": ["No se pueden agregar cargos a una consulta facturada."]}
+    if cita["estado"] not in ("en_curso", "atendida"):
+        return {"ok": False, "errores": ["Solo se cargan servicios a una consulta en curso o atendida."]}
 
     servicio = repo("catalogos").obtener_servicio(servicio_id)
     if not servicio:
@@ -119,11 +122,11 @@ def agregar_cargo_cita(cita_id, servicio_id, cantidad):
     return {"ok": True, "cargo": cargo}
 
 
-def generar_factura(cita_id, descuento_porcentaje=0):
+def generar_factura(cita_id):
     """Emite la factura de una consulta: una sola factura por consulta.
 
-    Se guarda el costo base de la consulta (tipo_consulta) y el descuento; la
-    BD suma los cargos al calcular el total.
+    Usa el costo y el descuento congelados en la consulta; la BD suma los
+    cargos al calcular el total.
     """
     cita = repo("citas").obtener_cita(cita_id)
     if not cita:
@@ -132,27 +135,11 @@ def generar_factura(cita_id, descuento_porcentaje=0):
     if repo("facturacion").obtener_factura_por_cita(cita_id):
         return {"ok": False, "errores": ["La consulta ya tiene una factura."]}
 
-    paciente = repo("pacientes").obtener_paciente(cita["paciente_id"])
-    if not paciente:
-        return {"ok": False, "errores": ["El paciente de la cita no existe."]}
-
-    tarifa = repo("facturacion").obtener_tarifa_aplicable(cita.get("tipo_consulta"))
-    if not tarifa:
-        return {"ok": False, "errores": ["No existe el tipo de consulta registrado en la cita."]}
-    costo_consulta = float(tarifa["costo"])
-
-    try:
-        descuento_porcentaje = float(descuento_porcentaje)
-    except (TypeError, ValueError):
-        return {"ok": False, "errores": ["El descuento debe ser un número."]}
-    if descuento_porcentaje < 0 or descuento_porcentaje > 100:
-        return {"ok": False, "errores": ["El descuento debe estar entre 0 y 100."]}
+    if cita["estado"] not in ("en_curso", "atendida"):
+        return {"ok": False, "errores": ["Solo se factura una consulta en curso o atendida."]}
 
     factura = repo("facturacion").crear_factura({
         "cita_id": int(cita_id),
-        "paciente_id": str(cita["paciente_id"]),
-        "costo_consulta": round(costo_consulta, 2),
-        "descuento_porcentaje": descuento_porcentaje,
         "fecha": date.today().isoformat(),
     })
     if not factura:
@@ -179,6 +166,8 @@ def registrar_deuda(factura_id, monto, fecha=None, paciente_id=None):
         return {"ok": False, "errores": ["El monto debe ser un número."]}
     if monto <= 0:
         return {"ok": False, "errores": ["El monto debe ser mayor que cero (ck_deuda_valor)."]}
+    if monto > float(factura["total"]):
+        return {"ok": False, "errores": ["El monto de la deuda no puede superar el total de la factura."]}
 
     deuda = repo("facturacion").crear_deuda({
         "paciente_id": str(factura["paciente_id"]),

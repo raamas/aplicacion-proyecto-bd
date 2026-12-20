@@ -16,10 +16,11 @@ Reglas de negocio soportadas aqui:
     EN_CURSO desde que se asigna; la cita agendada tiene numero_turno NULL.
   - No hay columna `motivo` en el esquema, por lo que no se inventa.
 
-Concurrencia: para impedir dos consultas activas del mismo medico en la misma
-fecha/hora se usa pg_advisory_xact_lock + NOT EXISTS dentro del mismo INSERT
+Concurrencia: para impedir que dos consultas activas del mismo medico se
+solapen (segun tipo_consulta.duracion_minutos) se usa pg_advisory_xact_lock
+sobre (medico, fecha) + NOT EXISTS dentro del mismo INSERT
 (INSERT ... SELECT ... WHERE NOT EXISTS ... RETURNING). Si otro usuario gano la
-hora, el INSERT no inserta nada y la funcion devuelve None.
+franja, el INSERT no inserta nada y la funcion devuelve None.
 """
 
 import psycopg2
@@ -95,6 +96,7 @@ _SQL_LISTAR = (
       AND (%s::text IS NULL OR c.id_medico = %s)
       AND (%s::date IS NULL OR c.fecha = %s::date)
       AND (%s::text IS NULL OR c.estado = %s)
+      AND (%s::boolean IS NULL OR (f.numero IS NOT NULL) = %s::boolean)
       AND (%s::date IS NULL OR c.fecha >= %s::date)
       AND (%s::date IS NULL OR c.fecha <= %s::date)
     ORDER BY c.fecha DESC, c.hora DESC, c.codigo_consulta DESC
@@ -122,6 +124,8 @@ def listar_citas(filtros=None):
     medico_id = str(filtros["medico_id"]) if filtros.get("medico_id") else None
     fecha = filtros.get("fecha") or None
     estado = _estado_bd(filtros.get("estado")) if filtros.get("estado") else None
+    estado_ui = str(filtros.get("estado") or "").strip().lower()
+    facturada = {"facturada": True, "atendida": False}.get(estado_ui)
     desde = filtros.get("fecha_desde") or None
     hasta = filtros.get("fecha_hasta") or None
     return consultar_todos(
@@ -131,6 +135,7 @@ def listar_citas(filtros=None):
             medico_id, medico_id,
             fecha, fecha,
             estado, estado,
+            facturada, facturada,
             desde, desde,
             hasta, hasta,
         ),
@@ -150,7 +155,8 @@ def crear_cita(data):
       1. Toma el costo base de `tipo_consulta` (3FN: no se hardcodea).
       2. Toma el descuento del convenio vigente del paciente para ese tipo
          (`descuento_convenio`), o 0 si no tiene.
-      3. Rechaza la insercion si el medico ya esta ocupado en esa fecha/hora.
+      3. Rechaza la insercion si la franja [hora, hora + duracion) se cruza con
+         otra consulta activa del medico.
 
     Returns:
         dict | None: None si el tipo de consulta no existe, si el medico esta
@@ -171,7 +177,7 @@ def crear_cita(data):
             consultar_uno_en(
                 conn,
                 "SELECT pg_advisory_xact_lock(hashtext(%s)) AS bloqueo",
-                ("espacio:" + medico_id + ":" + str(fecha) + ":" + str(hora),),
+                ("espacio:" + medico_id + ":" + str(fecha),),
             )
             fila = consultar_uno_en(
                 conn,
@@ -197,10 +203,12 @@ def crear_cita(data):
                    AND NOT EXISTS (
                         SELECT 1
                           FROM consulta c2
+                          JOIN tipo_consulta tc2 ON tc2.codigo = c2.codigo_tipo
                          WHERE c2.id_medico = %s
                            AND c2.fecha = %s::date
-                           AND c2.hora = %s::time
                            AND c2.estado <> 'CANCELADA'
+                           AND c2.hora < %s::time + make_interval(mins => tc.duracion_minutos)
+                           AND %s::time < c2.hora + make_interval(mins => tc2.duracion_minutos)
                    )
                 RETURNING codigo_consulta
                 """,
@@ -209,7 +217,7 @@ def crear_cita(data):
                     paciente_id,
                     paciente_id, medico_id,
                     tipo, tipo,
-                    medico_id, fecha, hora,
+                    medico_id, fecha, hora, hora,
                 ),
             )
     except psycopg2.IntegrityError:
@@ -265,35 +273,24 @@ def cancelar_cita(cita_id, motivo=None):
     return obtener_cita(cita_id)
 
 
-def existe_cruce_medico(medico_id, fecha, hora, excluir_cita_id=None):
-    """True si el medico ya tiene una consulta activa en esa fecha y hora."""
-    if excluir_cita_id:
-        fila = consultar_uno(
-            """
-            SELECT 1 AS existe
-              FROM consulta
-             WHERE id_medico = %s
-               AND fecha = %s::date
-               AND hora = %s::time
-               AND estado <> 'CANCELADA'
-               AND codigo_consulta <> %s
-             LIMIT 1
-            """,
-            (str(medico_id), fecha, hora, int(excluir_cita_id)),
-        )
-    else:
-        fila = consultar_uno(
-            """
-            SELECT 1 AS existe
-              FROM consulta
-             WHERE id_medico = %s
-               AND fecha = %s::date
-               AND hora = %s::time
-               AND estado <> 'CANCELADA'
-             LIMIT 1
-            """,
-            (str(medico_id), fecha, hora),
-        )
+def existe_cruce_medico(medico_id, fecha, hora, tipo_consulta):
+    """True si la nueva consulta se solapa con otra activa del mismo medico."""
+    fila = consultar_uno(
+        """
+        SELECT 1 AS existe
+          FROM consulta c
+          JOIN tipo_consulta tc ON tc.codigo = c.codigo_tipo
+          JOIN tipo_consulta nuevo
+            ON nuevo.codigo = %s OR LOWER(nuevo.nombre) = LOWER(%s)
+         WHERE c.id_medico = %s
+           AND c.fecha = %s::date
+           AND c.estado <> 'CANCELADA'
+           AND c.hora < %s::time + make_interval(mins => nuevo.duracion_minutos)
+           AND %s::time < c.hora + make_interval(mins => tc.duracion_minutos)
+         LIMIT 1
+        """,
+        (str(tipo_consulta), str(tipo_consulta), str(medico_id), fecha, hora, hora),
+    )
     return bool(fila)
 
 
@@ -360,6 +357,11 @@ def crear_turno(data):
                 "SELECT pg_advisory_xact_lock(hashtext(%s)) AS bloqueo",
                 ("turnos:" + str(fecha),),
             )
+            consultar_uno_en(
+                conn,
+                "SELECT pg_advisory_xact_lock(hashtext(%s)) AS bloqueo",
+                ("espacio:" + medico_id + ":" + str(fecha),),
+            )
             fila = consultar_uno_en(
                 conn,
                 """
@@ -387,10 +389,12 @@ def crear_turno(data):
                    AND NOT EXISTS (
                         SELECT 1
                           FROM consulta c2
+                          JOIN tipo_consulta tc2 ON tc2.codigo = c2.codigo_tipo
                          WHERE c2.id_medico = %s
                            AND c2.fecha = %s::date
-                           AND c2.hora = %s::time
                            AND c2.estado <> 'CANCELADA'
+                           AND c2.hora < %s::time + make_interval(mins => tc.duracion_minutos)
+                           AND %s::time < c2.hora + make_interval(mins => tc2.duracion_minutos)
                    )
                 RETURNING codigo_consulta
                 """,
@@ -399,7 +403,7 @@ def crear_turno(data):
                     paciente_id,
                     paciente_id, medico_id,
                     tipo, tipo,
-                    medico_id, fecha, hora,
+                    medico_id, fecha, hora, hora,
                 ),
             )
     except psycopg2.IntegrityError:

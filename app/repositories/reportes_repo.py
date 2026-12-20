@@ -60,7 +60,7 @@ def ingresos_mensuales_servicios(anio, mes):
     return {"anio": anio, "mes": mes, "total": total, "detalle": detalle}
 
 
-def ocupacion_medicos(fecha_desde=None, fecha_hasta=None):
+def ocupacion_medicos(fecha_desde=None, fecha_hasta=None, especialidad_id=None):
     """Porcentaje de ocupacion de cada medico en un rango de fechas.
 
     Definicion usada (documentada para la sustentacion):
@@ -72,7 +72,8 @@ def ocupacion_medicos(fecha_desde=None, fecha_hasta=None):
       porcentaje          = agendados / disponibles * 100.
     Si no se indica rango, se toma el rango completo de consultas existentes.
     Los medicos sin horario registrado salen con disponible = 0 y porcentaje 0
-    (no se inventa ocupacion sin agenda).
+    (no se inventa ocupacion sin agenda). Con `especialidad_id` solo se listan
+    los medicos que atienden esa especialidad (medico_especialidad).
     """
     return consultar_todos(
         """
@@ -128,11 +129,16 @@ def ocupacion_medicos(fecha_desde=None, fecha_hasta=None):
               AND (r.hasta IS NULL OR c.fecha <= r.hasta)
         LEFT JOIN disponible di ON di.id_medico = m.identificacion
         LEFT JOIN agendado ag ON ag.id_medico = m.identificacion
+        WHERE (%s::text IS NULL OR EXISTS (
+                SELECT 1
+                  FROM medico_especialidad me
+                 WHERE me.id_medico = m.identificacion
+                   AND me.codigo_especialidad = %s
+              ))
         GROUP BY m.identificacion, m.nombres, m.apellidos, di.minutos, ag.minutos
         ORDER BY porcentaje_ocupacion DESC, m.apellidos, m.nombres
         """,
-        # La CTE `rango` recibe el intervalo una sola vez por extremo.
-        (fecha_desde, fecha_hasta),
+        (fecha_desde, fecha_hasta, especialidad_id, especialidad_id),
     )
 
 

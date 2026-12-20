@@ -103,12 +103,21 @@ run.py                     # punto de entrada
 ## Reglas de negocio implementadas
 
 - Categorías de paciente válidas: `AFILIADO`, `PARTICULAR`, `CONVENIO`.
-- Un médico no puede tener dos consultas activas en la misma fecha y hora.
+- Cada consulta ocupa `[hora, hora + tipo_consulta.duracion_minutos)`: dos
+  consultas activas del mismo médico no pueden solaparse.
+- Una consulta (cita o turno) solo se agenda si cabe completa en una franja de
+  `horario` del médico, y las citas no se agendan en fechas pasadas.
+- Las franjas de `horario` de un médico no se cruzan dentro del mismo día.
 - Un paciente no puede tener dos consultas activas el mismo día.
 - Disponibilidad: horario del médico por día (`1=lunes..7=domingo`) y sin cruce
   con consultas activas.
-- No se pueden agregar cargos a una consulta ya facturada; una consulta tiene
-  como máximo una factura.
+- Ciclo de estados: solo se cancela una cita `PROGRAMADA`; la llegada la pasa a
+  `EN_CURSO`; solo se finaliza o factura una consulta en curso o atendida.
+- Solo se cargan servicios a consultas en curso o atendidas y nunca a una ya
+  facturada; una consulta tiene como máximo una factura.
+- El descuento del convenio se calcula al agendar (`descuento_aplicado`) y se
+  aplica solo al costo de la consulta, igual que en la cotización.
+- La deuda no puede superar el total de la factura.
 - La deuda se asocia obligatoriamente a una factura (`deuda.numero_factura`).
 - Porcentajes entre 0 y 100; costos, cantidades y montos mayores que cero.
 
@@ -199,14 +208,16 @@ usuarios en `salud_vital.sql`.
 ### Administrador
 
 - CRUD de especialidades, aseguradoras, convenios, descuentos por convenio,
-  servicios, tipos de consulta, médicos y horarios con PK compuesta.
+  servicios, tipos de consulta, médicos (con varias especialidades) y horarios
+  con PK compuesta.
 
 ### Dirección
 
 - Consulta de servicios y especialidades.
 - Consultas por paciente con filtros de fecha y estado.
 - Ingresos mensuales por servicios adicionales.
-- Ocupación de médicos, servicios más solicitados y tasa de cancelación.
+- Ocupación de médicos (filtro por periodo y especialidad), servicios más
+  solicitados y tasa de cancelación.
 
 ## Implementación SQL y seguridad
 
@@ -220,10 +231,11 @@ usuarios en `salud_vital.sql`.
   `crear_medico`, `actualizar_medico`, `eliminar_medico`, `crear_convenio`,
   `actualizar_convenio`, `eliminar_convenio`, `crear_factura`, `agregar_cargo`,
   `crear_deuda`, `crear_cita` y `crear_turno`.
-- **Facturación atómica**: `crear_factura` actualiza `consulta`
-  (`estado='FINALIZADA'`, `costo_aplicado`, `descuento_aplicado`) e inserta
+- **Facturación atómica**: `crear_factura` pasa la consulta a
+  `estado='FINALIZADA'` (solo si estaba `EN_CURSO` o `FINALIZADA`) e inserta
   `factura` en la **misma** transacción. Es imposible quedar con una consulta
-  cerrada sin factura, o con factura sobre una consulta en otro estado.
+  cerrada sin factura, o con factura sobre una consulta en otro estado. El
+  costo y el descuento no se reescriben: se usan los congelados al agendar.
 - **Concurrencia de agenda**: `crear_cita` y `crear_turno` toman
   `pg_advisory_xact_lock(hashtext(...))` sobre el espacio (médico/fecha/hora) o
   sobre la fecha de los turnos, y el `INSERT ... SELECT ... WHERE NOT EXISTS`
@@ -264,8 +276,9 @@ Pruebas ejecutadas contra **PostgreSQL 18.6 real** (esquema + datos cargados):
   → pago.
 - 52 GET y 21 POST a través del cliente de pruebas de Flask, en los tres roles,
   sin errores HTTP ni flashes de peligro inesperados.
-- Montos verificados contra el cálculo esperado: consulta `ESPEC` (80.000) +
-  cargo `ECG` (45.000) − 25% = **93.750**, derivado por la BD.
+- Cálculo de la factura, derivado por la BD: consulta `ESPEC` (80.000) con
+  20% de convenio (−16.000) + cargos `ECG` y `LAB` (70.000) = **134.000**
+  (factura 4 de los datos de prueba).
 - Bloqueos de integridad comprobados: borrar un médico con consultas o un
   convenio con pacientes asignados es rechazado por la FK y la UI lo informa;
   facturar dos veces la misma consulta se rechaza; agendar una hora ocupada se
@@ -338,9 +351,11 @@ psql -h localhost -U postgres -d salud_vital -f salud_vital_datos.sql
    única. Por eso no puede existir deuda sin factura, y la aplicación lo
    refleja al exigir la factura en el formulario.
 3. **¿Cómo se calcula el total de una factura?** En la BD:
-   `consulta.costo_aplicado` + `SUM(cargo.cantidad * cargo.precio_unitario)`,
-   menos `consulta.descuento_aplicado`%. Se usa `LEFT JOIN LATERAL` para
-   calcular el `SUM` una sola vez. `factura` solo guarda la referencia y la fecha.
+   `consulta.costo_aplicado * (1 - consulta.descuento_aplicado / 100)` +
+   `SUM(cargo.cantidad * cargo.precio_unitario)`. El descuento es por tipo de
+   consulta (`descuento_convenio`), por eso no afecta a los servicios. Se usa
+   `LEFT JOIN LATERAL` para calcular el `SUM` una sola vez. `factura` solo
+   guarda la referencia y la fecha.
 4. **¿Por qué `cargo` congela `precio_unitario`?** Es un dato dependiente de la
    transacción: si mañana cambia `servicio.costo`, las facturas emitidas no
    deben modificarse. También justifica que `cargo` tenga su propia clave
@@ -350,10 +365,12 @@ psql -h localhost -U postgres -d salud_vital -f salud_vital_datos.sql
    `empresa_telefono` y `convenio_beneficio` sacan de la entidad los atributos
    multivaluados (1FN); `horario` y `cargo` son entidades débiles de `medico` y
    `consulta`.
-6. **¿Cómo evitan dos citas a la misma hora?** Doble protección: la capa de
-   servicios avisa al usuario y el `INSERT ... WHERE NOT EXISTS` bajo
-   `pg_advisory_xact_lock` lo garantiza aunque dos recepcionistas envíen el
-   formulario a la vez.
+6. **¿Cómo evitan dos citas que se crucen?** Cada consulta dura lo que dice
+   `tipo_consulta.duracion_minutos`; dos franjas `[hora, hora + duración)` se
+   cruzan si cada una empieza antes de que termine la otra. Doble protección:
+   la capa de servicios avisa al usuario y el `INSERT ... WHERE NOT EXISTS`
+   bajo `pg_advisory_xact_lock` del médico y la fecha lo garantiza aunque dos
+   recepcionistas envíen el formulario a la vez.
 7. **¿Qué pasa si se equivoican y borran un catálogo usado?** La FK `RESTRICT`
    lo impide; la aplicación muestra el motivo en lugar de borrar dependencias.
 8. **¿Por qué `categoria` está en `paciente` si existen `afiliado` y

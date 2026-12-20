@@ -6,6 +6,12 @@
 <form method="get" class="row g-3">
   <div class="col-md-3"><label class="form-label">Desde</label><input type="date" class="form-control" name="fecha_desde" value="{{ fecha_desde or '' }}"></div>
   <div class="col-md-3"><label class="form-label">Hasta</label><input type="date" class="form-control" name="fecha_hasta" value="{{ fecha_hasta or '' }}"></div>
+  <div class="col-md-3"><label class="form-label">Especialidad</label>
+    <select class="form-select" name="especialidad_id">
+      <option value="">Todas</option>
+      {% for e in especialidades %}<option value="{{ e.codigo }}" {% if especialidad_id == e.codigo %}selected{% endif %}>{{ e.nombre }}</option>{% endfor %}
+    </select>
+  </div>
   <div class="col-md-2 d-flex align-items-end"><button class="btn btn-primary">Consultar</button></div>
 </form>
 </div></div>

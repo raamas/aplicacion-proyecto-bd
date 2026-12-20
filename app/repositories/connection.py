@@ -11,10 +11,6 @@ def get_connection():
 
     Returns:
         Conexión psycopg2 con cursor tipo diccionario (RealDictCursor).
-
-    Nota:
-        La implementación SQL de los repositorios usará esta función.
-        El equipo debe completar las consultas en los módulos de repositories/.
     """
     return psycopg2.connect(
         host=os.getenv("DB_HOST", "localhost"),

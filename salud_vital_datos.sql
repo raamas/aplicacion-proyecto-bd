@@ -156,23 +156,43 @@ OVERRIDING SYSTEM VALUE VALUES
     (1, CURRENT_DATE, '08:00', 'PROGRAMADA', NULL, NULL, 0, 40000, '1001', '11001', 'GENERAL'),
     (2, CURRENT_DATE, '09:00', 'EN_CURSO', 1, '09:05', 0, 80000, '1002', '11003', 'ESPEC'),
     (3, CURRENT_DATE, '10:00', 'CANCELADA', NULL, NULL, 0, 40000, '1003', '11002', 'GENERAL'),
-    (4, DATE '2026-11-18', '11:00', 'FINALIZADA', NULL, '11:02', 15, 85000, '1003', '11001', 'GENERAL'),
-    (5, DATE '2026-11-20', '09:30', 'FINALIZADA', 1, '09:35', 0, 130000, '1002', '11004', 'ODONTO');
+    (4, DATE '2026-11-18', '11:00', 'FINALIZADA', NULL, '11:02', 15, 40000, '1003', '11001', 'GENERAL'),
+    (5, DATE '2026-11-17', '14:30', 'FINALIZADA', 1, '14:35', 0, 55000, '1002', '11004', 'ODONTO'),
+    (6, DATE '2026-11-02', '08:00', 'FINALIZADA', NULL, '07:55', 0, 40000, '1001', '11001', 'GENERAL'),
+    (7, DATE '2026-11-02', '10:00', 'FINALIZADA', NULL, '09:58', 20, 80000, '1003', '11003', 'ESPEC'),
+    (8, DATE '2026-11-24', '09:00', 'CANCELADA', NULL, NULL, 0, 40000, '1004', '11002', 'GENERAL'),
+    (9, DATE '2026-12-01', '14:00', 'FINALIZADA', NULL, '13:50', 0, 55000, '1001', '11004', 'ODONTO'),
+    (10, DATE '2026-12-07', '15:00', 'CANCELADA', NULL, NULL, 0, 40000, '1002', '11001', 'GENERAL'),
+    (11, DATE '2026-12-09', '09:00', 'FINALIZADA', NULL, '08:57', 0, 40000, '1004', '11001', 'GENERAL'),
+    (12, DATE '2026-12-11', '08:30', 'FINALIZADA', NULL, '08:25', 0, 80000, '1002', '11003', 'ESPEC');
 
 -- Servicios adicionales cargados a las consultas cerradas.
 INSERT INTO cargo (codigo_consulta, consecutivo, codigo_servicio, fecha_hora, cantidad, precio_unitario) VALUES
     (4, 1, 'ECG', TIMESTAMP '2026-11-18 11:30:00', 1, 45000),
-    (5, 1, 'RAY', TIMESTAMP '2026-11-20 10:00:00', 1, 60000),
-    (5, 2, 'CUR', TIMESTAMP '2026-11-20 10:15:00', 1, 15000);
+    (5, 1, 'RAY', TIMESTAMP '2026-11-17 15:00:00', 1, 60000),
+    (5, 2, 'CUR', TIMESTAMP '2026-11-17 15:15:00', 1, 15000),
+    (6, 1, 'LAB', TIMESTAMP '2026-11-02 08:30:00', 2, 25000),
+    (7, 1, 'ECG', TIMESTAMP '2026-11-02 10:40:00', 1, 45000),
+    (7, 2, 'LAB', TIMESTAMP '2026-11-02 10:50:00', 1, 25000),
+    (9, 1, 'RAY', TIMESTAMP '2026-12-01 14:40:00', 1, 60000),
+    (11, 1, 'CUR', TIMESTAMP '2026-12-09 09:25:00', 1, 15000),
+    (11, 2, 'FISI', TIMESTAMP '2026-12-09 09:40:00', 2, 35000),
+    (12, 1, 'ECG', TIMESTAMP '2026-12-11 09:10:00', 1, 45000);
 
 -- --- Facturación y cartera -------------------------------------------------
 INSERT INTO factura (numero, codigo_consulta, fecha) OVERRIDING SYSTEM VALUE VALUES
     (1, 4, DATE '2026-11-18'),
-    (2, 5, DATE '2026-11-20');
+    (2, 5, DATE '2026-11-17'),
+    (3, 6, DATE '2026-11-02'),
+    (4, 7, DATE '2026-11-02'),
+    (5, 9, DATE '2026-12-01'),
+    (6, 11, DATE '2026-12-09'),
+    (7, 12, DATE '2026-12-11');
 
 -- Deuda: el paciente de la consulta 5 se retiró sin pagar.
 INSERT INTO deuda (numero_factura, fecha_registro, valor, estado) VALUES
-    (2, DATE '2026-11-20', 130000, 'PENDIENTE');
+    (2, DATE '2026-11-17', 130000, 'PENDIENTE'),
+    (7, DATE '2026-12-11', 125000, 'PAGADA');
 
 -- Las PK identity quedaron por detrás de los valores insertados.
 SELECT setval(pg_get_serial_sequence('consulta', 'codigo_consulta'),

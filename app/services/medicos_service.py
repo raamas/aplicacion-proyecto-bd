@@ -9,6 +9,7 @@ Reglas que salen del modelo:
   - `horario` tiene PK compuesta (id_medico, consecutivo) y UNIQUE
     (id_medico, dia, hora_inicio) / (id_medico, dia, hora_fin); `dia` va de 1
     (lunes) a 7 (domingo). La UI usa 0..6 y el repositorio convierte.
+  - Las franjas de un mismo médico y día no pueden solaparse.
 """
 from app.repo_provider import repo
 
@@ -120,6 +121,11 @@ def guardar_horario(data, horario_id=None):
         errores.append("La hora de inicio debe ser menor que la hora de fin.")
     if errores:
         return {"ok": False, "errores": errores}
+    if repo("medicos").existe_cruce_horario(
+        data["medico_id"], int(data["dia_semana"]) + 1,
+        data["hora_inicio"], data["hora_fin"], horario_id,
+    ):
+        return {"ok": False, "errores": ["La franja se cruza con otro horario del médico ese día."]}
 
     payload = {
         "medico_id": str(data["medico_id"]),

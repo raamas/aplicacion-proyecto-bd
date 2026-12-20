@@ -20,7 +20,7 @@
         <select class="form-select" name="medico_id" required>
           <option value="">Seleccione...</option>
           {% for m in medicos %}
-          <option value="{{ m.identificacion }}" {% if (cita.medico_id|string == m.identificacion|string) or (request.args.get('medico_id')|string == m.identificacion|string) %}selected{% endif %}>{{ m.nombre }} {{ m.apellido }} - {{ m.especialidad_nombre }}</option>
+          <option value="{{ m.identificacion }}" {% if (cita.medico_id|string == m.identificacion|string) or (request.args.get('medico_id')|string == m.identificacion|string) %}selected{% endif %}>{{ m.nombre }} {{ m.apellido }} - {{ m.especialidades|join(', ') }}</option>
           {% endfor %}
         </select>
       </div>

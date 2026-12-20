@@ -258,8 +258,7 @@ def cotizar():
 def facturacion():
     facturas = facturacion_service.listar_facturas()
     citas = citas_service.listar_citas()
-    # Solo se pueden facturar consultas cerradas o en curso sin factura.
-    candidatas = [c for c in citas if c.get("estado") in ("atendida", "en_curso", "agendada")]
+    candidatas = [c for c in citas if c.get("estado") in ("atendida", "en_curso")]
     return render_template("recepcion/facturacion.html", facturas=facturas, citas=candidatas)
 
 
@@ -267,8 +266,10 @@ def facturacion():
 @role_required("recepcionista")
 def factura_generar():
     cita_id = request.form.get("cita_id")
-    descuento = request.form.get("descuento_porcentaje", 0)
-    res = facturacion_service.generar_factura(cita_id, descuento)
+    if not str(cita_id or "").isdigit():
+        flash("Seleccione una consulta válida.", "danger")
+        return redirect(url_for("recepcion.facturacion"))
+    res = facturacion_service.generar_factura(cita_id)
     if res["ok"]:
         flash("Factura generada correctamente.", "success")
         return redirect(url_for("recepcion.factura_detalle", factura_id=res["factura"]["id"]))

@@ -9,8 +9,11 @@
   <a class="btn btn-outline-secondary" href="{{ url_for('recepcion.citas_list') }}">Volver a citas</a>
 </div>
 
+{% set bloqueada = factura or cita.estado not in ['en_curso', 'atendida'] %}
 {% if factura %}
 <div class="alert alert-warning">Esta consulta ya tiene factura (#{{ factura.id }}). No se pueden agregar más cargos.</div>
+{% elif bloqueada %}
+<div class="alert alert-info">Solo se cargan servicios a una consulta en curso o atendida.</div>
 {% endif %}
 
 <div class="row g-3">
@@ -22,7 +25,7 @@
       <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
           <div class="col-12">
             <label class="form-label">Servicio</label>
-            <select class="form-select" name="servicio_id" required {% if factura %}disabled{% endif %}>
+            <select class="form-select" name="servicio_id" required {% if bloqueada %}disabled{% endif %}>
               <option value="">Seleccione...</option>
               {% for s in servicios %}
               <option value="{{ s.id }}">{{ s.nombre }} - ${{ '%.0f'|format(s.costo) }}</option>
@@ -31,10 +34,10 @@
           </div>
           <div class="col-12">
             <label class="form-label">Cantidad</label>
-            <input type="number" min="1" class="form-control" name="cantidad" value="1" required {% if factura %}disabled{% endif %}>
+            <input type="number" min="1" class="form-control" name="cantidad" value="1" required {% if bloqueada %}disabled{% endif %}>
           </div>
           <div class="col-12">
-            <button class="btn btn-primary" {% if factura %}disabled{% endif %}>Agregar</button>
+            <button class="btn btn-primary" {% if bloqueada %}disabled{% endif %}>Agregar</button>
           </div>
         </form>
       </div>

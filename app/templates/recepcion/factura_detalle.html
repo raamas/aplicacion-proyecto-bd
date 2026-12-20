@@ -17,7 +17,7 @@
         <p class="mb-1"><strong>Costo consulta:</strong> ${{ '%.0f'|format(factura.costo_consulta) }}</p>
         <p class="mb-1"><strong>Servicios adicionales:</strong> ${{ '%.0f'|format(factura.total_cargos) }}</p>
         <p class="mb-1"><strong>Subtotal:</strong> ${{ '%.0f'|format(factura.subtotal) }}</p>
-        <p class="mb-1"><strong>Descuento:</strong> {{ factura.descuento_porcentaje }}% (${{ '%.0f'|format(factura.descuento_valor) }})</p>
+        <p class="mb-1"><strong>Descuento convenio sobre la consulta:</strong> {{ factura.descuento_porcentaje }}% (${{ '%.0f'|format(factura.descuento_valor) }})</p>
         <p class="h5"><strong>Total:</strong> ${{ '%.0f'|format(factura.total) }}</p>
         <p class="mb-0">
           <span class="badge text-bg-{{ 'success' if factura.estado=='pagada' else 'warning' }}">{{ factura.estado }}</span>

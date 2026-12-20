@@ -18,11 +18,11 @@
               <option value="{{ c.id }}">#{{ c.id }} - {{ c.fecha }} {{ c.hora }} - {{ c.paciente_nombre }} ({{ c.estado }})</option>
               {% endfor %}
             </select>
-            <div class="form-text">Solo se muestran citas no facturadas. Una consulta solo puede tener una factura.</div>
+            <div class="form-text">Solo se muestran consultas en curso o atendidas sin factura. Una consulta solo puede tener una factura.</div>
           </div>
-          <div class="col-12">
-            <label class="form-label">Descuento (%)</label>
-            <input type="number" min="0" max="100" step="0.01" class="form-control" name="descuento_porcentaje" value="0">
+          <div class="col-12 small text-muted">
+            El descuento lo define el convenio vigente del paciente para el tipo de consulta
+            (<code>descuento_convenio</code>) y quedó registrado al agendar; se aplica solo al costo de la consulta.
           </div>
           <div class="col-12">
             <button class="btn btn-primary">Generar factura</button>

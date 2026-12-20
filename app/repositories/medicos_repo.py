@@ -57,6 +57,10 @@ _BASE_MEDICO = """
                 JOIN especialidad e ON e.codigo = me.codigo_especialidad
                WHERE me.id_medico = m.identificacion
                ORDER BY e.nombre) AS especialidades,
+        ARRAY(SELECT me.codigo_especialidad
+                FROM medico_especialidad me
+               WHERE me.id_medico = m.identificacion
+               ORDER BY me.codigo_especialidad) AS especialidades_codigos,
         (SELECT mt.telefono
              FROM medico_telefono mt
             WHERE mt.id_medico = m.identificacion
@@ -331,7 +335,8 @@ def listar_disponibles(especialidad_id, fecha, hora):
       1. Pertenece a la especialidad (medico_especialidad).
       2. Tiene un horario que cubre ese dia y hora. `dia` es 1=lunes..7=domingo,
          igual que EXTRACT(ISODOW FROM fecha), asi que no hay que convertir.
-      3. No tiene otra consulta activa a esa fecha/hora (CANCELADA no cuenta).
+      3. Ninguna consulta activa suya cubre esa hora segun la duracion del
+         tipo de consulta (CANCELADA no cuenta).
     """
     return consultar_todos(
         """
@@ -358,15 +363,60 @@ def listar_disponibles(especialidad_id, fecha, hora):
           AND NOT EXISTS (
                 SELECT 1
                   FROM consulta c
+                  JOIN tipo_consulta tc ON tc.codigo = c.codigo_tipo
                  WHERE c.id_medico = m.identificacion
                    AND c.fecha = %s::date
-                   AND c.hora = %s::time
                    AND c.estado <> 'CANCELADA'
+                   AND c.hora <= %s::time
+                   AND %s::time < c.hora + make_interval(mins => tc.duracion_minutos)
           )
         ORDER BY m.apellidos, m.nombres
         """,
-        (str(especialidad_id), fecha, hora, hora, fecha, hora),
+        (str(especialidad_id), fecha, hora, hora, fecha, hora, hora),
     )
+
+
+def medico_atiende(medico_id, fecha, hora, tipo_consulta):
+    fila = consultar_uno(
+        """
+        SELECT 1 AS existe
+          FROM horario h
+          JOIN tipo_consulta tc
+            ON tc.codigo = %s OR LOWER(tc.nombre) = LOWER(%s)
+         WHERE h.id_medico = %s
+           AND h.dia = EXTRACT(ISODOW FROM %s::date)::int
+           AND h.hora_inicio <= %s::time
+           AND %s::time + make_interval(mins => tc.duracion_minutos) <= h.hora_fin
+           AND %s::time < %s::time + make_interval(mins => tc.duracion_minutos)
+         LIMIT 1
+        """,
+        (
+            str(tipo_consulta), str(tipo_consulta), str(medico_id),
+            fecha, hora, hora, hora, hora,
+        ),
+    )
+    return bool(fila)
+
+
+def existe_cruce_horario(medico_id, dia, hora_inicio, hora_fin, excluir_horario_id=None):
+    excluir_medico, excluir_consecutivo = _partes_horario_id(excluir_horario_id)
+    fila = consultar_uno(
+        """
+        SELECT 1 AS existe
+          FROM horario h
+         WHERE h.id_medico = %s
+           AND h.dia = %s
+           AND h.hora_inicio < %s::time
+           AND %s::time < h.hora_fin
+           AND NOT (h.id_medico = %s AND h.consecutivo = %s)
+         LIMIT 1
+        """,
+        (
+            str(medico_id), int(dia), hora_fin, hora_inicio,
+            excluir_medico or "", excluir_consecutivo or 0,
+        ),
+    )
+    return bool(fila)
 
 
 def listar_horarios(medico_id=None):

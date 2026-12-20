@@ -12,8 +12,10 @@ Como se calcula cuanto paga el paciente (importantes para sustentar):
       costo_consulta = consulta.costo_aplicado        (base antes de descuento)
       total_cargos   = SUM(cargo.cantidad * cargo.precio_unitario)
       subtotal       = costo_consulta + total_cargos
-      descuento_valor= subtotal * consulta.descuento_aplicado / 100
+      descuento_valor= costo_consulta * consulta.descuento_aplicado / 100
       total          = subtotal - descuento_valor
+    El descuento de convenio es por tipo de consulta (descuento_convenio), por
+    eso se aplica solo al costo de la consulta y no a los servicios.
     Todo se resuelve en la BD con LEFT JOIN LATERAL para no calcular el SUM
     dos veces.
   - `deuda` es 1:1 con `factura`: si no hay deuda registrada la factura se
@@ -43,8 +45,8 @@ _BASE_FACTURA = """
         cg.cargos AS total_cargos,
         ROUND(c.costo_aplicado + cg.cargos, 2) AS subtotal,
         c.descuento_aplicado AS descuento_porcentaje,
-        ROUND((c.costo_aplicado + cg.cargos) * c.descuento_aplicado / 100.0, 2) AS descuento_valor,
-        ROUND((c.costo_aplicado + cg.cargos) * (1 - c.descuento_aplicado / 100.0), 2) AS total,
+        ROUND(c.costo_aplicado * c.descuento_aplicado / 100.0, 2) AS descuento_valor,
+        ROUND(c.costo_aplicado * (1 - c.descuento_aplicado / 100.0) + cg.cargos, 2) AS total,
         COALESCE(LOWER(d.estado), 'pagada') AS estado,
         d.numero_factura AS deuda_id
     FROM factura f
@@ -201,38 +203,29 @@ def crear_factura(data):
     """Cierra la consulta y emite su factura en UNA sola transaccion.
 
     `factura` solo referencia la consulta: los importes se derivan de
-    consulta.costo_aplicado, consulta.descuento_aplicado y los cargos. Por eso
-    aqui se guardan el costo base y el descuento en `consulta` y luego se
-    inserta la factura. Si el INSERT fallara, el UPDATE de la consulta se
-    revierte (no queda una consulta facturada sin factura).
+    consulta.costo_aplicado y consulta.descuento_aplicado (congelados al
+    agendar) y de los cargos. El UPDATE solo procede si la consulta esta
+    EN_CURSO o FINALIZADA; si el INSERT fallara, el UPDATE se revierte.
 
     Args:
-        data (dict): cita_id, costo_consulta (base de la consulta),
-            descuento_porcentaje, fecha.
+        data (dict): cita_id, fecha.
     Returns:
-        dict | None: None si la consulta no existe o ya tiene factura.
+        dict | None: None si la consulta no se puede facturar o ya tiene factura.
     """
     cita_id = int(data["cita_id"])
-    costo_consulta = _float(data.get("costo_consulta"))
-    descuento = _float(data.get("descuento_porcentaje"))
     fecha = data.get("fecha")
-    if costo_consulta <= 0 or descuento < 0 or descuento > 100:
-        return None
     try:
         with transaccion() as conn:
-            # Estado FINALIZADA + base de calculo. El CHECK ck_consulta_costo
-            # exige costo_aplicado > 0.
             modificado = consultar_uno_en(
                 conn,
                 """
                 UPDATE consulta
-                   SET estado = 'FINALIZADA',
-                       costo_aplicado = %s,
-                       descuento_aplicado = %s
+                   SET estado = 'FINALIZADA'
                  WHERE codigo_consulta = %s
+                   AND estado IN ('EN_CURSO', 'FINALIZADA')
                 RETURNING codigo_consulta
                 """,
-                (costo_consulta, descuento, cita_id),
+                (cita_id,),
             )
             if not modificado:
                 return None
@@ -246,7 +239,6 @@ def crear_factura(data):
                 (cita_id, fecha),
             )
     except psycopg2.IntegrityError:
-        # UNIQUE(factura.codigo_consulta): la consulta ya estaba facturada.
         return None
     return obtener_factura(fila["numero"])
 

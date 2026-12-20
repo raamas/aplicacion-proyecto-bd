@@ -292,7 +292,7 @@ def medico_form(item_id=None):
             "apellido": request.form.get("apellido", "").strip(),
             "registro_medico": request.form.get("registro_medico", "").strip(),
             "id_supervisor": request.form.get("id_supervisor", "").strip() or None,
-            "especialidad_id": request.form.get("especialidad_id") or None,
+            "especialidades": [c for c in request.form.getlist("especialidades") if c],
             "telefono": request.form.get("telefono", "").strip(),
         }
         res = medicos_service.guardar_medico(data, item_id)
@@ -300,7 +300,7 @@ def medico_form(item_id=None):
             flash("Médico guardado.", "success")
             return _redir_list("medicos")
         _report(res["errores"])
-        item = data
+        item = dict(data, especialidades_codigos=data["especialidades"])
     return render_template("admin/medico_form.html", item=item, item_id=item_id,
                            especialidades=especialidades, medicos=medicos)
 

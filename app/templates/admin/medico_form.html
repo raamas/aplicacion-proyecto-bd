@@ -13,11 +13,12 @@
     <div class="form-text">Se guarda en <code>medico_telefono</code> (un médico puede tener varios).</div>
   </div>
   <div class="col-md-4">
-    <label class="form-label">Especialidad *</label>
-    <select class="form-select" name="especialidad_id" required>
-      <option value="">Seleccione...</option>
-      {% for e in especialidades %}<option value="{{ e.codigo }}" {% if item.especialidad_id|string == e.codigo|string %}selected{% endif %}>{{ e.nombre }}</option>{% endfor %}
+    <label class="form-label">Especialidades *</label>
+    {% set seleccionadas = item.especialidades_codigos or [] %}
+    <select class="form-select" name="especialidades" multiple size="4" required>
+      {% for e in especialidades %}<option value="{{ e.codigo }}" {% if e.codigo in seleccionadas %}selected{% endif %}>{{ e.nombre }}</option>{% endfor %}
     </select>
+    <div class="form-text">Ctrl + clic para elegir varias (<code>medico_especialidad</code>).</div>
   </div>
   <div class="col-md-4">
     <label class="form-label">Supervisor</label>

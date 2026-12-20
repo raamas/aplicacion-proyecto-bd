@@ -66,9 +66,12 @@ def ingresos_servicios():
 def ocupacion_medicos():
     fecha_desde = request.args.get("fecha_desde") or None
     fecha_hasta = request.args.get("fecha_hasta") or None
-    filas = reportes_service.ocupacion_medicos(fecha_desde, fecha_hasta)
+    especialidad_id = request.args.get("especialidad_id") or None
+    filas = reportes_service.ocupacion_medicos(fecha_desde, fecha_hasta, especialidad_id)
     return render_template("direccion/ocupacion_medicos.html", filas=filas,
-                           fecha_desde=fecha_desde, fecha_hasta=fecha_hasta)
+                           fecha_desde=fecha_desde, fecha_hasta=fecha_hasta,
+                           especialidad_id=especialidad_id,
+                           especialidades=catalogos_service.listar_especialidades())
 
 
 @direccion_bp.route("/servicios-solicitados")

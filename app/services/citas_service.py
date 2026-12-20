@@ -6,12 +6,14 @@ derivado más, "facturada", que no se almacena: existe cuando la consulta tiene
 fila en `factura`.
 
 Reglas:
-  - No puede haber dos consultas activas del mismo médico en la misma hora.
+  - Dos consultas activas del mismo médico no pueden solaparse: cada una ocupa
+    [hora, hora + tipo_consulta.duracion_minutos).
+  - La consulta debe caber completa en una franja de `horario` del médico.
   - Un paciente tiene derecho a una sola atención activa por día.
+  - Solo se cancela una cita PROGRAMADA; solo se finaliza una consulta EN_CURSO.
   - La llegada solo aplica a una cita PROGRAMADA y registra `hora_llegada`.
-  - El turno sin cita (walk-in) exige que el médico atienda ese día/hora.
 """
-from datetime import datetime
+from datetime import date, datetime
 from app.repo_provider import repo
 
 ESTADOS = {"agendada", "en_curso", "cancelada", "atendida", "facturada"}
@@ -74,6 +76,21 @@ def _validar_partes(data):
     return errores
 
 
+def _validar_agenda(data):
+    if not repo("medicos").medico_atiende(
+        data["medico_id"], data["fecha"], data["hora"], data["tipo_consulta"]
+    ):
+        return ["El médico no atiende en esa fecha y hora según su horario registrado "
+                "(la consulta debe caber completa en una franja)."]
+    if repo("citas").existe_cruce_medico(
+        data["medico_id"], data["fecha"], data["hora"], data["tipo_consulta"]
+    ):
+        return ["El médico ya tiene una consulta que se cruza con esa hora."]
+    if repo("citas").existe_turno_dia(data["paciente_id"], data["fecha"]):
+        return ["El paciente ya tiene un turno/cita activo ese día."]
+    return []
+
+
 def agendar_cita(data):
     """Agenda una consulta (cita previa)."""
     errores = _validar_datos_cita(data)
@@ -83,10 +100,11 @@ def agendar_cita(data):
     if errores:
         return {"ok": False, "errores": errores}
 
-    if repo("citas").existe_cruce_medico(data["medico_id"], data["fecha"], data["hora"]):
-        return {"ok": False, "errores": ["El médico ya tiene una cita en esa fecha y hora."]}
-    if repo("citas").existe_turno_dia(data["paciente_id"], data["fecha"]):
-        return {"ok": False, "errores": ["El paciente ya tiene un turno/cita activo ese día."]}
+    if data["fecha"] < date.today().isoformat():
+        return {"ok": False, "errores": ["No se puede agendar una cita en una fecha pasada."]}
+    errores = _validar_agenda(data)
+    if errores:
+        return {"ok": False, "errores": errores}
 
     cita = repo("citas").crear_cita(data)
     if not cita:
@@ -100,8 +118,8 @@ def cancelar_cita(cita_id, motivo=None):
     cita = repo("citas").obtener_cita(cita_id)
     if not cita:
         return {"ok": False, "errores": ["La cita no existe."]}
-    if cita["estado"] in ("cancelada", "facturada"):
-        return {"ok": False, "errores": ["No se puede cancelar una cita cancelada o facturada."]}
+    if cita["estado"] != "agendada":
+        return {"ok": False, "errores": ["Solo se puede cancelar una cita agendada."]}
     cita = repo("citas").cancelar_cita(cita_id, motivo)
     return {"ok": True, "cita": cita}
 
@@ -125,20 +143,10 @@ def marcar_atendida(cita_id):
     cita = repo("citas").obtener_cita(cita_id)
     if not cita:
         return {"ok": False, "errores": ["La cita no existe."]}
-    if cita["estado"] not in ("agendada", "en_curso"):
-        return {"ok": False, "errores": ["Solo se puede marcar como atendida una cita agendada o en curso."]}
+    if cita["estado"] != "en_curso":
+        return {"ok": False, "errores": ["Solo se puede finalizar una consulta en curso (registre primero la llegada)."]}
     cita = repo("citas").actualizar_estado_cita(cita_id, "atendida")
     return {"ok": True, "cita": cita}
-
-
-def puede_asignar_turno(data):
-    """Un turno sin cita solo si el médico tiene horario de atención en ese día/hora."""
-    medico = repo("medicos").obtener_medico(data["medico_id"])
-    if not medico:
-        return False
-    codigo = data.get("especialidad_id") or medico.get("especialidad_id")
-    disponibles = repo("medicos").listar_disponibles(codigo, data["fecha"], data["hora"])
-    return any(str(d["id"]) == str(data["medico_id"]) for d in disponibles)
 
 
 def asignar_turno(data):
@@ -150,15 +158,9 @@ def asignar_turno(data):
     if errores:
         return {"ok": False, "errores": errores}
 
-    if repo("citas").existe_cruce_medico(data["medico_id"], data["fecha"], data["hora"]):
-        return {"ok": False, "errores": ["El médico ya tiene una cita en esa fecha y hora."]}
-    if repo("citas").existe_turno_dia(data["paciente_id"], data["fecha"]):
-        return {"ok": False, "errores": ["El paciente ya tiene un turno/cita activo ese día."]}
-    if not puede_asignar_turno(data):
-        return {
-            "ok": False,
-            "errores": ["El médico no atiende en esa fecha y hora según su horario registrado."],
-        }
+    errores = _validar_agenda(data)
+    if errores:
+        return {"ok": False, "errores": errores}
 
     turno = repo("citas").crear_turno(data)
     if not turno:
