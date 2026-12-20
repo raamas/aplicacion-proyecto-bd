@@ -1,8 +1,8 @@
-"""Selecciona el backend de repositorios (memoria o SQL pendiente).
+"""Selecciona el backend de repositorios (memoria o SQL).
 
 Los servicios usan `repo('pacientes')` etc. para obtener el módulo activo.
-Esto permite que la app funcione con datos de prueba en memoria y que el
-equipo cambie a PostgreSQL implementando las funciones en app/repositories/.
+Esto permite que la app funcione con datos de prueba en memoria y que se
+active PostgreSQL (app/repositories/) con DATA_BACKEND=postgres.
 """
 
 _repos = {}
@@ -13,7 +13,7 @@ def configure(backend_name="memory"):
 
     Args:
         backend_name: "memory" para datos de prueba en memoria,
-            "postgres" para usar los módulos SQL pendientes en app/repositories/.
+            "postgres" para usar los módulos SQL en app/repositories/.
     """
     global _repos
     if backend_name == "postgres":

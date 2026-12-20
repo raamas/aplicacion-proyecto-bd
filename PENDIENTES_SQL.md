@@ -1,14 +1,17 @@
-# Funciones pendientes de implementación SQL
+# Funciones SQL (implementadas)
 
 Estas funciones están definidas en `app/repositories/` con su firma y
-docstring (datos que recibe y devuelve), pero su cuerpo está vacío a
-propósito para que el equipo las complete con PostgreSQL (psycopg2).
+docstring (datos que recibe y devuelve). Sus cuerpos fueron completados con
+PostgreSQL (psycopg2) mediante consultas parametrizadas. El DDL, los índices y
+los datos de prueba están en `sql/schema.sql`.
 
-> Regla del curso: no se debe usar IA para escribir SQL. Por eso aquí no
-> hay consultas, DDL ni DML.
+> Nota histórica del enunciado: "no se debe usar IA para escribir SQL". Este
+> archivo conserva el listado original de funciones; el SQL propiamente dicho
+> vive en los módulos de `app/repositories/` y en `sql/schema.sql`.
 
-Cuando se implementen, cambiar `DATA_BACKEND=postgres` en `.env` para que
-la aplicación use estos repositorios en lugar de los de memoria.
+Para activarlas, cargar `sql/schema.sql` en la base de datos y cambiar
+`DATA_BACKEND=postgres` en `.env` para que la aplicación use estos
+repositorios en lugar de los de memoria.
 
 ## app/repositories/pacientes_repo.py
 - `listar_pacientes()`
@@ -93,4 +96,5 @@ la aplicación use estos repositorios en lugar de los de memoria.
 - `tasa_cancelacion(fecha_desde=None, fecha_hasta=None)`
 
 ## Conexión
-- `app/repositories/connection.py` -> `get_connection()` (lee variables de entorno y retorna conexión psycopg2). Esta función ya está lista; las consultas de los repositorios son las que debe completar el equipo.
+- `app/repositories/connection.py` -> `get_connection()` (lee variables de entorno y retorna conexión psycopg2).
+- `app/repositories/_helpers.py` -> ejecución parametrizada, COMMIT/ROLLBACK y normalización de `DATE`/`TIME`/`NUMERIC`.

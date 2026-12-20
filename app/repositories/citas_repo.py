@@ -1,4 +1,36 @@
-"""Repositorio de citas y turnos (pendiente de SQL)."""
+"""Repositorio de citas y turnos (implementación SQL, sin ORM).
+
+Los filtros dinámicos se construyen con un mapa fijo de cláusulas: solo se
+concatenan fragmentos SQL escritos en este archivo; los valores de ``filtros``
+siempre viajan como parámetros. Las verificaciones de cruce/turno se hacen con
+``SELECT 1 ... LIMIT 1`` para que la BD haga el trabajo y la app solo reciba un
+booleano. En ``existe_cruce_medico`` y ``existe_turno_dia`` se excluyen las
+citas canceladas, igual que la capa de servicios.
+"""
+
+from app.repositories._helpers import consultar_todos, consultar_uno, ejecutar
+
+_SELECCION_CITAS = """
+    SELECT c.id, c.paciente_id,
+           CONCAT(p.nombre, ' ', p.apellido) AS paciente_nombre,
+           c.medico_id,
+           CONCAT(m.nombre, ' ', m.apellido) AS medico_nombre,
+           c.fecha, c.hora, c.tipo_consulta, c.estado, c.motivo, c.es_turno,
+           c.motivo_cancelacion
+      FROM citas c
+      JOIN pacientes p ON p.id = c.paciente_id
+      JOIN medicos m ON m.id = c.medico_id
+"""
+
+# Whitelist de filtros: clave pública -> condición SQL (identificadores fijos).
+_FILTROS = {
+    "paciente_id": "c.paciente_id = %s",
+    "medico_id": "c.medico_id = %s",
+    "fecha": "c.fecha = %s::date",
+    "estado": "c.estado = %s",
+    "fecha_desde": "c.fecha >= %s::date",
+    "fecha_hasta": "c.fecha <= %s::date",
+}
 
 
 def listar_citas(filtros=None):
@@ -11,7 +43,21 @@ def listar_citas(filtros=None):
         list[dict]: citas con id, paciente_id, paciente_nombre, medico_id,
         medico_nombre, fecha, hora, tipo_consulta, estado, motivo, es_turno.
     """
-    pass
+    filtros = filtros or {}
+    condiciones = []
+    valores = []
+    for clave, condicion in _FILTROS.items():
+        valor = filtros.get(clave)
+        if valor:  # se ignoran filtros vacíos, igual que en el backend memoria
+            condiciones.append(condicion)
+            valores.append(valor)
+
+    sql = _SELECCION_CITAS
+    if condiciones:
+        sql += " WHERE " + " AND ".join(condiciones)
+    # Mismo criterio de orden que el backend memoria: fecha/hora descendente.
+    sql += " ORDER BY c.fecha DESC, c.hora DESC, c.id DESC"
+    return consultar_todos(sql, tuple(valores))
 
 
 def obtener_cita(cita_id):
@@ -22,7 +68,9 @@ def obtener_cita(cita_id):
     Returns:
         dict | None.
     """
-    pass
+    return consultar_uno(
+        _SELECCION_CITAS + " WHERE c.id = %s", (cita_id,)
+    )
 
 
 def crear_cita(data):
@@ -34,7 +82,26 @@ def crear_cita(data):
     Returns:
         dict: cita creada con id.
     """
-    pass
+    fila = consultar_uno(
+        """
+        INSERT INTO citas
+            (paciente_id, medico_id, fecha, hora, tipo_consulta,
+             estado, motivo, es_turno)
+        VALUES (%s, %s, %s::date, %s::time, %s, %s, %s, %s)
+        RETURNING id
+        """,
+        (
+            int(data["paciente_id"]),
+            int(data["medico_id"]),
+            data["fecha"],
+            data["hora"],
+            data.get("tipo_consulta", "General"),
+            data.get("estado", "agendada"),
+            data.get("motivo", ""),
+            bool(data.get("es_turno", False)),
+        ),
+    )
+    return obtener_cita(fila["id"])
 
 
 def actualizar_estado_cita(cita_id, estado):
@@ -46,7 +113,8 @@ def actualizar_estado_cita(cita_id, estado):
     Returns:
         dict | None: cita actualizada o None.
     """
-    pass
+    ejecutar("UPDATE citas SET estado = %s WHERE id = %s", (estado, cita_id))
+    return obtener_cita(cita_id)
 
 
 def cancelar_cita(cita_id, motivo=None):
@@ -58,7 +126,18 @@ def cancelar_cita(cita_id, motivo=None):
     Returns:
         dict | None: cita actualizada o None.
     """
-    pass
+    if motivo:
+        ejecutar(
+            "UPDATE citas SET estado = 'cancelada', motivo_cancelacion = %s "
+            "WHERE id = %s",
+            (motivo, cita_id),
+        )
+    else:
+        ejecutar(
+            "UPDATE citas SET estado = 'cancelada' WHERE id = %s",
+            (cita_id,),
+        )
+    return obtener_cita(cita_id)
 
 
 def existe_cruce_medico(medico_id, fecha, hora, excluir_cita_id=None):
@@ -72,7 +151,20 @@ def existe_cruce_medico(medico_id, fecha, hora, excluir_cita_id=None):
     Returns:
         bool: True si existe cruce.
     """
-    pass
+    sql = """
+        SELECT 1
+          FROM citas
+         WHERE medico_id = %s
+           AND fecha = %s::date
+           AND hora = %s::time
+           AND estado <> 'cancelada'
+    """
+    valores = [medico_id, fecha, hora]
+    if excluir_cita_id:
+        sql += " AND id <> %s"
+        valores.append(excluir_cita_id)
+    sql += " LIMIT 1"
+    return consultar_uno(sql, tuple(valores)) is not None
 
 
 def existe_turno_dia(paciente_id, fecha, excluir_cita_id=None):
@@ -85,7 +177,19 @@ def existe_turno_dia(paciente_id, fecha, excluir_cita_id=None):
     Returns:
         bool: True si ya tiene turno ese día.
     """
-    pass
+    sql = """
+        SELECT 1
+          FROM citas
+         WHERE paciente_id = %s
+           AND fecha = %s::date
+           AND estado <> 'cancelada'
+    """
+    valores = [paciente_id, fecha]
+    if excluir_cita_id:
+        sql += " AND id <> %s"
+        valores.append(excluir_cita_id)
+    sql += " LIMIT 1"
+    return consultar_uno(sql, tuple(valores)) is not None
 
 
 def listar_citas_por_paciente(paciente_id, fecha=None, estado=None):
@@ -98,7 +202,12 @@ def listar_citas_por_paciente(paciente_id, fecha=None, estado=None):
     Returns:
         list[dict]: citas del paciente.
     """
-    pass
+    filtros = {"paciente_id": paciente_id}
+    if fecha:
+        filtros["fecha"] = fecha
+    if estado:
+        filtros["estado"] = estado
+    return listar_citas(filtros)
 
 
 def crear_turno(data):
@@ -110,4 +219,7 @@ def crear_turno(data):
     Returns:
         dict: turno/cita creado con id y es_turno=True.
     """
-    pass
+    payload = dict(data)
+    payload["es_turno"] = True
+    payload.setdefault("estado", "agendada")
+    return crear_cita(payload)

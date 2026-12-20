@@ -1,8 +1,8 @@
 """Capa de acceso a datos.
 
 Por defecto la aplicación usa `app.repositories_memory` (datos de prueba).
-Las funciones en este paquete son la interfaz canónica pendiente de
-implementación SQL por el equipo (ver PENDIENTES_SQL.md).
+Las funciones en este paquete son la interfaz canónica implementada en SQL
+(ver PENDIENTES_SQL.md y sql/schema.sql).
 """
 
 from app.repositories import (
@@ -27,8 +27,7 @@ SQL_REPOS = {
 
 def init_repositories(backend_name):
     """Selecciona el backend activo. 'memory' usa datos de prueba; cualquier
-    otro valor deja disponibles los módulos SQL pendientes (no funcionales
-    hasta que el equipo los implemente)."""
+    otro valor deja disponibles los módulos SQL implementados."""
     # La selección real la consumen los servicios a través de get_repos().
     # Se guarda el nombre para referencia.
     return backend_name
