@@ -8,6 +8,7 @@ Reglas de esta capa (defendibles en sustentacion):
   El contexto `with conn:` hace commit si todo sale bien y rollback si hay error.
 """
 
+from contextlib import contextmanager
 from datetime import date, datetime, time
 from decimal import Decimal
 
@@ -74,3 +75,47 @@ def ejecutar(sql, params=()):
                 return cur.rowcount
     finally:
         conn.close()
+
+
+@contextmanager
+def transaccion():
+    """Agrupa varias sentencias en UNA sola transaccion de PostgreSQL.
+
+    Se usa en operaciones que tocan mas de una tabla (paciente + telefonos +
+    afiliado, convenio + empresa + beneficios, consulta + factura). Si alguna
+    sentencia falla, NO queda ninguna: la BD hace ROLLBACK completo.
+
+    Uso:
+        with transaccion() as conn:
+            ejecutar_en(conn, "INSERT ...", (...))
+            consultar_uno_en(conn, "INSERT ... RETURNING id", (...))
+    """
+    conn = get_connection()
+    try:
+        # `with conn:` = BEGIN implicito, COMMIT al salir bien, ROLLBACK si hay
+        # excepcion. Asi la unidad de trabajo es la operacion de negocio.
+        with conn:
+            yield conn
+    finally:
+        conn.close()
+
+
+def consultar_todos_en(conn, sql, params=()):
+    """SELECT dentro de una transaccion abierta por el llamador."""
+    with conn.cursor() as cur:
+        cur.execute(sql, params)
+        return [_normalizar_fila(fila) for fila in cur.fetchall()]
+
+
+def consultar_uno_en(conn, sql, params=()):
+    """SELECT de una fila dentro de una transaccion abierta por el llamador."""
+    with conn.cursor() as cur:
+        cur.execute(sql, params)
+        return _normalizar_fila(cur.fetchone())
+
+
+def ejecutar_en(conn, sql, params=()):
+    """INSERT/UPDATE/DELETE dentro de una transaccion abierta por el llamador."""
+    with conn.cursor() as cur:
+        cur.execute(sql, params)
+        return cur.rowcount

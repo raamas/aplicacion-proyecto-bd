@@ -1,52 +1,94 @@
 """Repositorio de pacientes (SQL explicito, PostgreSQL/psycopg2).
 
-Esquema oficial: salud_vital.sql (tabla paciente).
-Se mantienen las firmas publicas usadas por services/routes.
-Se devuelven alias compatibles con la UI existente (id, nombre, apellido)
-para no romper plantillas, pero los datos provienen del modelo nuevo.
+Esquema oficial: salud_vital.sql. Tablas que interviene:
+  - paciente           (PK = identificacion; subtipo por categoria)
+  - paciente_telefono  (multivaluado: un paciente puede tener N telefonos)
+  - afiliado           (subtipo AFILIADO: aseguradora + numero de afiliacion)
+  - paciente_convenio  (subtipo CONVENIO: convenio + codigo de carnet)
+
+Decisiones de diseno:
+  - `identificacion` es la PK, asi que funciona como id de negocio y NO se
+    modifica en los UPDATE (cambiar una PK romperia las FK de las tablas hijas).
+  - CATEGORIA es un dominio en mayusculas (CHECK de la BD). La UI trabaja en
+    minusculas: se normaliza al escribir y se proyecta en minusculas al leer.
+  - Las tablas multivaluadas y los subtipos se escriben en UNA transaccion:
+    o se guarda el paciente completo, o no se guarda nada.
+  - `correo` y `activo` no existen en el esquema, por lo que no se inventan.
 """
 
-from app.repositories._helpers import consultar_todos, consultar_uno, ejecutar
+import psycopg2
 
-# Consulta base: adapta columnas del esquema nuevo a nombres que la app ya usa.
-# - identificacion funciona como id de negocio (PK en el esquema nuevo).
-# - nombres/apellidos se exponen tambien como nombre/apellido por compatibilidad.
-# - telefono/correo/aseguradora_id/activo no existen en paciente del esquema nuevo;
-#   se exponen con valores compatibles para la UI.
+from app.repositories._helpers import (
+    consultar_todos,
+    consultar_uno,
+    transaccion,
+    consultar_uno_en,
+    ejecutar_en,
+)
+
+# Proyeccion unica para todas las lecturas de paciente. Los telefonos se
+# agregan con ARRAY(...) y los subtipos con LEFT JOIN: un solo viaje a la BD.
 _BASE = """
     SELECT
         p.identificacion AS id,
-        p.identificacion AS identificacion,
-        p.nombres AS nombres,
-        p.apellidos AS apellidos,
+        p.identificacion,
+        p.nombres,
+        p.apellidos,
         p.nombres AS nombre,
         p.apellidos AS apellido,
-        NULL::VARCHAR(15) AS telefono,
-        NULL::VARCHAR(120) AS correo,
         LOWER(p.categoria) AS categoria,
-        NULL::VARCHAR(10) AS aseguradora_id,
-        TRUE AS activo,
         p.fecha_nacimiento,
         p.calle,
         p.barrio,
         p.ciudad,
-        p.id_codeudor
+        p.id_codeudor,
+        (SELECT pt.telefono
+             FROM paciente_telefono pt
+            WHERE pt.id_paciente = p.identificacion
+            ORDER BY pt.telefono
+            LIMIT 1) AS telefono,
+        ARRAY(SELECT pt.telefono
+                FROM paciente_telefono pt
+               WHERE pt.id_paciente = p.identificacion
+               ORDER BY pt.telefono) AS telefonos,
+        af.codigo_aseguradora AS aseguradora_id,
+        asg.nombre AS aseguradora_nombre,
+        af.numero_afiliacion,
+        pc.codigo_convenio,
+        emp.nombre AS convenio_nombre,
+        pc.codigo_carnet
     FROM paciente p
+    LEFT JOIN afiliado af ON af.id_paciente = p.identificacion
+    LEFT JOIN aseguradora asg ON asg.codigo = af.codigo_aseguradora
+    LEFT JOIN paciente_convenio pc ON pc.id_paciente = p.identificacion
+    LEFT JOIN convenio cv ON cv.codigo = pc.codigo_convenio
+    LEFT JOIN empresa emp ON emp.nit = cv.nit_empresa
 """
 
 
-def _normalizar_categoria(cat):
-    """Normaliza categoria al dominio del CHECK de salud_vital.sql."""
-    if not cat:
-        return "PARTICULAR"
-    c = str(cat).strip().upper()
-    if c in ("AFILIADO", "PARTICULAR", "CONVENIO"):
-        return c
-    return "PARTICULAR"
+def _categoria_bd(valor):
+    """Normaliza la categoria al dominio del CHECK de la BD (mayusculas)."""
+    c = str(valor or "").strip().upper()
+    return c if c in ("AFILIADO", "PARTICULAR", "CONVENIO") else "PARTICULAR"
+
+
+def _lista_telefonos(data):
+    """Telefonos a guardar: acepta `telefonos` (lista) o `telefono` (uno solo)."""
+    telefonos = data.get("telefonos")
+    if telefonos is None and data.get("telefono"):
+        telefonos = [data.get("telefono")]
+    if not telefonos:
+        return []
+    limpia = []
+    for t in telefonos:
+        t = str(t or "").strip()[:15]
+        if t and t not in limpia:
+            limpia.append(t)
+    return limpia
 
 
 def listar_pacientes():
-    """Lista pacientes registrados."""
+    """Retorna todos los pacientes registrados."""
     return consultar_todos(_BASE + " ORDER BY p.apellidos, p.nombres")
 
 
@@ -57,93 +99,200 @@ def obtener_paciente(paciente_id):
 
 def buscar_paciente_por_identificacion(identificacion):
     """Busca un paciente por numero de identificacion."""
-    return consultar_uno(_BASE + " WHERE p.identificacion = %s", (str(identificacion).strip(),))
+    return consultar_uno(
+        _BASE + " WHERE p.identificacion = %s", (str(identificacion).strip(),)
+    )
 
 
 def crear_paciente(data):
-    """Registra un nuevo paciente en el esquema nuevo.
+    """Registra un paciente y sus tablas dependientes en una transaccion.
 
-    Campos minimos: identificacion, nombres/nombre, apellidos/apellido.
-    Campos de direccion/fecha tienen valores defensivos para compatibilidad
-    con formularios existentes; la UI puede enviarlos.
+    Args:
+        data (dict): identificacion, nombre(s), apellido(s), fecha_nacimiento,
+            calle, barrio, ciudad, categoria, id_codeudor, telefono/telefonos,
+            aseguradora_id + numero_afiliacion (si es afiliado),
+            codigo_convenio + codigo_carnet (si es convenio).
+    Returns:
+        dict | None: paciente creado, o None si viola una restriccion.
     """
     identificacion = str(data.get("identificacion", "")).strip()
-    nombres = str(data.get("nombres") or data.get("nombre") or "").strip()
-    apellidos = str(data.get("apellidos") or data.get("apellido") or "").strip()
-    fecha_nacimiento = data.get("fecha_nacimiento") or "1990-01-01"
-    calle = str(data.get("calle") or "SIN CALLE").strip()
-    barrio = str(data.get("barrio") or "SIN BARRIO").strip()
-    ciudad = str(data.get("ciudad") or "SIN CIUDAD").strip()
-    categoria = _normalizar_categoria(data.get("categoria"))
-    id_codeudor = data.get("id_codeudor") or None
-    if id_codeudor == "":
-        id_codeudor = None
+    categoria = _categoria_bd(data.get("categoria"))
+    id_codeudor = str(data.get("id_codeudor") or "").strip() or None
+    aseguradora_id = str(data.get("aseguradora_id") or "").strip() or None
+    numero_afiliacion = str(data.get("numero_afiliacion") or "").strip() or None
+    codigo_convenio = str(data.get("codigo_convenio") or "").strip() or None
+    codigo_carnet = str(data.get("codigo_carnet") or "").strip() or None
+    telefonos = _lista_telefonos(data)
 
-    # Inserta paciente con parametros enlazados (sin concatenar datos).
-    sql = """
-        INSERT INTO paciente
-            (identificacion, nombres, apellidos, fecha_nacimiento, calle, barrio, ciudad, categoria, id_codeudor)
-        VALUES (%s, %s, %s, %s::date, %s, %s, %s, %s, %s)
-        RETURNING identificacion
-    """
-    fila = consultar_uno(
-        sql,
-        (identificacion, nombres, apellidos, fecha_nacimiento, calle, barrio, ciudad, categoria, id_codeudor),
-    )
-    return obtener_paciente(fila["identificacion"]) if fila else None
+    try:
+        with transaccion() as conn:
+            consultar_uno_en(
+                conn,
+                """
+                INSERT INTO paciente
+                    (identificacion, nombres, apellidos, fecha_nacimiento,
+                     calle, barrio, ciudad, categoria, id_codeudor)
+                VALUES (%s, %s, %s, %s::date, %s, %s, %s, %s, %s)
+                RETURNING identificacion
+                """,
+                (
+                    identificacion,
+                    str(data.get("nombres") or data.get("nombre") or "").strip(),
+                    str(data.get("apellidos") or data.get("apellido") or "").strip(),
+                    data.get("fecha_nacimiento") or "1990-01-01",
+                    str(data.get("calle") or "").strip(),
+                    str(data.get("barrio") or "").strip(),
+                    str(data.get("ciudad") or "").strip(),
+                    categoria,
+                    id_codeudor,
+                ),
+            )
+            _guardar_telefonos_en(conn, identificacion, telefonos)
+            _guardar_subtipo_en(
+                conn, identificacion, categoria, aseguradora_id,
+                numero_afiliacion, codigo_convenio, codigo_carnet,
+            )
+    except psycopg2.IntegrityError:
+        # PK repetida, FK inexistente (codeudor/aseguradora/convenio) o CHECK.
+        return None
+    return obtener_paciente(identificacion)
 
 
 def actualizar_paciente(paciente_id, data):
-    """Actualiza datos de un paciente existente.
+    """Actualiza un paciente y sincroniza sus tablas dependientes.
 
-    No usa SQL dinamico: cada combinacion posible se resuelve con sentencias
-    estaticas seleccionadas por el conjunto de campos presentes.
+    `identificacion` es la PK y no se cambia: si el usuario edita ese campo se
+    revalida que coincida con el registro (ver servicio).
     """
-    actual = obtener_paciente(paciente_id)
+    identificacion = str(paciente_id).strip()
+    actual = obtener_paciente(identificacion)
     if not actual:
         return None
 
-    identificacion = str(data.get("identificacion", actual.get("identificacion", ""))).strip()
-    nombres = str(data.get("nombres") or data.get("nombre") or actual.get("nombres") or "").strip()
-    apellidos = str(data.get("apellidos") or data.get("apellido") or actual.get("apellidos") or "").strip()
-    fecha_nacimiento = data.get("fecha_nacimiento") or actual.get("fecha_nacimiento") or "1990-01-01"
-    calle = str(data.get("calle") or actual.get("calle") or "SIN CALLE").strip()
-    barrio = str(data.get("barrio") or actual.get("barrio") or "SIN BARRIO").strip()
-    ciudad = str(data.get("ciudad") or actual.get("ciudad") or "SIN CIUDAD").strip()
-    categoria = _normalizar_categoria(data.get("categoria") or actual.get("categoria"))
-    id_codeudor = data.get("id_codeudor") if "id_codeudor" in data else actual.get("id_codeudor")
-    if id_codeudor == "":
-        id_codeudor = None
-
-    # UPDATE completo estatico: actualiza columnas del esquema nuevo.
-    sql = """
-        UPDATE paciente
-           SET identificacion = %s,
-               nombres = %s,
-               apellidos = %s,
-               fecha_nacimiento = %s::date,
-               calle = %s,
-               barrio = %s,
-               ciudad = %s,
-               categoria = %s,
-               id_codeudor = %s
-         WHERE identificacion = %s
-    """
-    ejecutar(
-        sql,
-        (
-            identificacion,
-            nombres,
-            apellidos,
-            fecha_nacimiento,
-            calle,
-            barrio,
-            ciudad,
-            categoria,
-            id_codeudor,
-            str(paciente_id),
-        ),
+    nueva_categoria = _categoria_bd(data.get("categoria") or actual.get("categoria"))
+    # Un UPDATE de la PK romperia las FK de paciente_telefono/afiliado/consulta,
+    # por eso la identificacion se mantiene fija.
+    nueva_identificacion = identificacion
+    id_codeudor = (
+        str(data.get("id_codeudor") or "").strip() or None
+        if "id_codeudor" in data else actual.get("id_codeudor")
+    )
+    aseguradora_id = (
+        str(data.get("aseguradora_id") or "").strip() or None
+        if "aseguradora_id" in data else actual.get("aseguradora_id")
+    )
+    numero_afiliacion = (
+        str(data.get("numero_afiliacion") or "").strip() or None
+        if "numero_afiliacion" in data else actual.get("numero_afiliacion")
+    )
+    codigo_convenio = (
+        str(data.get("codigo_convenio") or "").strip() or None
+        if "codigo_convenio" in data else actual.get("codigo_convenio")
+    )
+    codigo_carnet = (
+        str(data.get("codigo_carnet") or "").strip() or None
+        if "codigo_carnet" in data else actual.get("codigo_carnet")
     )
 
-    # Si cambio la PK (identificacion), devolvemos el nuevo registro.
-    return obtener_paciente(identificacion)
+    try:
+        with transaccion() as conn:
+            ejecutar_en(
+                conn,
+                """
+                UPDATE paciente
+                   SET nombres = %s,
+                       apellidos = %s,
+                       fecha_nacimiento = %s::date,
+                       calle = %s,
+                       barrio = %s,
+                       ciudad = %s,
+                       categoria = %s,
+                       id_codeudor = %s
+                 WHERE identificacion = %s
+                """,
+                (
+                    str(data.get("nombres") or data.get("nombre") or actual.get("nombres") or "").strip(),
+                    str(data.get("apellidos") or data.get("apellido") or actual.get("apellidos") or "").strip(),
+                    data.get("fecha_nacimiento") or actual.get("fecha_nacimiento") or "1990-01-01",
+                    str(data.get("calle") or actual.get("calle") or "").strip(),
+                    str(data.get("barrio") or actual.get("barrio") or "").strip(),
+                    str(data.get("ciudad") or actual.get("ciudad") or "").strip(),
+                    nueva_categoria,
+                    id_codeudor,
+                    nueva_identificacion,
+                ),
+            )
+            # Los telefonos solo se reemplazan si el formulario los envio.
+            if "telefonos" in data or "telefono" in data:
+                _guardar_telefonos_en(
+                    conn, nueva_identificacion, _lista_telefonos(data)
+                )
+            _guardar_subtipo_en(
+                conn, nueva_identificacion, nueva_categoria, aseguradora_id,
+                numero_afiliacion, codigo_convenio, codigo_carnet,
+            )
+    except psycopg2.IntegrityError:
+        return None
+    return obtener_paciente(nueva_identificacion)
+
+
+# --- helpers internos (siempre dentro de una transaccion) --------------------
+
+def _guardar_telefonos_en(conn, identificacion, telefonos):
+    """Reemplaza el conjunto de telefonos del paciente (tabla multivaluada)."""
+    ejecutar_en(
+        conn, "DELETE FROM paciente_telefono WHERE id_paciente = %s", (identificacion,)
+    )
+    for telefono in telefonos:
+        ejecutar_en(
+            conn,
+            """
+            INSERT INTO paciente_telefono (id_paciente, telefono)
+            VALUES (%s, %s)
+            ON CONFLICT (id_paciente, telefono) DO NOTHING
+            """,
+            (identificacion, telefono),
+        )
+
+
+def _guardar_subtipo_en(conn, identificacion, categoria, aseguradora_id,
+                        numero_afiliacion, codigo_convenio, codigo_carnet):
+    """Mantiene coherentes los subtipos AFILIADO y CONVENIO.
+
+    Si el paciente deja de ser afiliado se borra su fila en `afiliado`; lo mismo
+    con `paciente_convenio`. Asi la categoria y sus tablas hijas nunca
+    contradicen al modelo (subtipo = categoria).
+    """
+    if categoria == "AFILIADO" and aseguradora_id:
+        consultar_uno_en(
+            conn,
+            """
+            INSERT INTO afiliado (id_paciente, codigo_aseguradora, numero_afiliacion)
+            VALUES (%s, %s, %s)
+            ON CONFLICT (id_paciente) DO UPDATE
+               SET codigo_aseguradora = EXCLUDED.codigo_aseguradora,
+                   numero_afiliacion = EXCLUDED.numero_afiliacion
+            RETURNING id_paciente
+            """,
+            (identificacion, aseguradora_id, numero_afiliacion or ("AF-" + identificacion)),
+        )
+    else:
+        ejecutar_en(conn, "DELETE FROM afiliado WHERE id_paciente = %s", (identificacion,))
+
+    if categoria == "CONVENIO" and codigo_convenio:
+        consultar_uno_en(
+            conn,
+            """
+            INSERT INTO paciente_convenio (id_paciente, codigo_convenio, codigo_carnet)
+            VALUES (%s, %s, %s)
+            ON CONFLICT (id_paciente) DO UPDATE
+               SET codigo_convenio = EXCLUDED.codigo_convenio,
+                   codigo_carnet = EXCLUDED.codigo_carnet
+            RETURNING id_paciente
+            """,
+            (identificacion, codigo_convenio, codigo_carnet or ("CAR-" + identificacion)),
+        )
+    else:
+        ejecutar_en(
+            conn, "DELETE FROM paciente_convenio WHERE id_paciente = %s", (identificacion,)
+        )

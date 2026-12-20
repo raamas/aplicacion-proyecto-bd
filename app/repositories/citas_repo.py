@@ -1,74 +1,96 @@
-"""Repositorio de citas/consultas (SQL explicito) alineado a salud_vital.sql.
+"""Repositorio de citas/consultas (SQL explicito, esquema salud_vital.sql).
 
-Esquema nuevo:
-- consulta(codigo_consulta PK identity, fecha, hora, estado, numero_turno, hora_llegada,
-  descuento_aplicado, costo_aplicado, id_paciente, id_medico, codigo_tipo)
+El esquema modela la cita como `consulta`:
+  consulta(codigo_consulta identity, fecha, hora, estado, numero_turno,
+           hora_llegada, descuento_aplicado, costo_aplicado, id_paciente,
+           id_medico, codigo_tipo, UNIQUE (fecha, numero_turno))
 
-Compatibilidad con la app existente:
-- id = codigo_consulta
-- paciente_id/medico_id = id_paciente/id_medico
-- tipo_consulta = codigo_tipo
-- estado se expone en minusculas para la UI; en BD se guarda en MAYUSCULAS.
-- es_turno = (numero_turno IS NOT NULL)
+Reglas de negocio soportadas aqui:
+  - Estados en mayusculas (CHECK): PROGRAMADA, EN_CURSO, FINALIZADA, CANCELADA.
+    La UI habla en minusculas; la traduccion es estatica (CASE en el SELECT y
+    mapa fijo al escribir).
+  - "facturada" NO es un estado de la BD: se deriva de existir factura sobre la
+    consulta. Se expone en la UI como estado comodo, pero la columna real
+    siempre se puede leer en `estado_bd`.
+  - Un turno (walk-in) es una consulta con numero_turno NOT NULL y estado
+    EN_CURSO desde que se asigna; la cita agendada tiene numero_turno NULL.
+  - No hay columna `motivo` en el esquema, por lo que no se inventa.
 
-Nota: no se construye SQL dinamico; los filtros usan el patron estatico
-(%s IS NULL OR columna = %s) con parametros.
+Concurrencia: para impedir dos consultas activas del mismo medico en la misma
+fecha/hora se usa pg_advisory_xact_lock + NOT EXISTS dentro del mismo INSERT
+(INSERT ... SELECT ... WHERE NOT EXISTS ... RETURNING). Si otro usuario gano la
+hora, el INSERT no inserta nada y la funcion devuelve None.
 """
 
-from app.repositories._helpers import consultar_todos, consultar_uno, ejecutar
+import psycopg2
 
-_ESTADOS_UI_A_BD = {
+from app.repositories._helpers import (
+    consultar_todos,
+    consultar_uno,
+    ejecutar,
+    transaccion,
+    consultar_uno_en,
+)
+
+_ESTADO_UI_A_BD = {
     "agendada": "PROGRAMADA",
     "en_curso": "EN_CURSO",
     "cancelada": "CANCELADA",
     "atendida": "FINALIZADA",
-    "facturada": "FINALIZADA",  # no existe en esquema; se conserva con factura
+    "facturada": "FINALIZADA",
 }
 
-_ESTADOS_BD_A_UI = {
+_ESTADO_BD_A_UI = {
     "PROGRAMADA": "agendada",
     "EN_CURSO": "en_curso",
     "CANCELADA": "cancelada",
     "FINALIZADA": "atendida",
 }
 
-
-def _estado_ui(valor):
-    if not valor:
-        return "agendada"
-    v = str(valor).upper()
-    return _ESTADOS_BD_A_UI.get(v, str(valor).lower())
-
-
-def _estado_bd(valor):
-    if not valor:
-        return "PROGRAMADA"
-    v = str(valor).strip().lower()
-    return _ESTADOS_UI_A_BD.get(v, str(valor).upper())
-
-
-# Sentencias completas y estaticas: no se ensamblan fragmentos con datos.
-# Los filtros opcionales usan (%s IS NULL OR columna = %s).
-_SQL_LISTAR_CITAS = """
+# Proyeccion comun de consulta. El estado se traduce con CASE (sin funciones
+# dinamicas) y se conserva el valor literal de la BD en `estado_bd`.
+_BASE_CONSULTA = """
     SELECT
         c.codigo_consulta AS id,
+        c.codigo_consulta,
         c.id_paciente AS paciente_id,
         (p.nombres || ' ' || p.apellidos) AS paciente_nombre,
+        p.categoria AS paciente_categoria,
         c.id_medico AS medico_id,
         (m.nombres || ' ' || m.apellidos) AS medico_nombre,
         c.fecha,
         c.hora,
         c.codigo_tipo AS tipo_consulta,
-        c.estado AS estado_raw,
+        tc.nombre AS tipo_nombre,
+        tc.costo AS tipo_costo,
+        c.estado AS estado_bd,
+        CASE
+            WHEN c.estado = 'FINALIZADA' AND f.numero IS NOT NULL THEN 'facturada'
+            WHEN c.estado = 'PROGRAMADA' THEN 'agendada'
+            WHEN c.estado = 'EN_CURSO'    THEN 'en_curso'
+            WHEN c.estado = 'CANCELADA'   THEN 'cancelada'
+            WHEN c.estado = 'FINALIZADA'  THEN 'atendida'
+            ELSE LOWER(c.estado)
+        END AS estado,
         (c.numero_turno IS NOT NULL) AS es_turno,
         c.numero_turno,
         c.hora_llegada,
         c.descuento_aplicado,
         c.costo_aplicado,
-        NULL::text AS motivo
+        (f.numero IS NOT NULL) AS facturada,
+        f.numero AS factura_id
     FROM consulta c
     JOIN paciente p ON p.identificacion = c.id_paciente
     JOIN medico m ON m.identificacion = c.id_medico
+    JOIN tipo_consulta tc ON tc.codigo = c.codigo_tipo
+    LEFT JOIN factura f ON f.codigo_consulta = c.codigo_consulta
+"""
+
+# Filtros opcionales resueltos con (%s IS NULL OR ...): una sola sentencia
+# estatica sirve para todas las combinaciones de filtros.
+_SQL_LISTAR = (
+    _BASE_CONSULTA
+    + """
     WHERE (%s::text IS NULL OR c.id_paciente = %s)
       AND (%s::text IS NULL OR c.id_medico = %s)
       AND (%s::date IS NULL OR c.fecha = %s::date)
@@ -76,231 +98,237 @@ _SQL_LISTAR_CITAS = """
       AND (%s::date IS NULL OR c.fecha >= %s::date)
       AND (%s::date IS NULL OR c.fecha <= %s::date)
     ORDER BY c.fecha DESC, c.hora DESC, c.codigo_consulta DESC
-"""
-
-_SQL_OBTENER_CITA = """
-    SELECT
-        c.codigo_consulta AS id,
-        c.id_paciente AS paciente_id,
-        (p.nombres || ' ' || p.apellidos) AS paciente_nombre,
-        c.id_medico AS medico_id,
-        (m.nombres || ' ' || m.apellidos) AS medico_nombre,
-        c.fecha,
-        c.hora,
-        c.codigo_tipo AS tipo_consulta,
-        c.estado AS estado_raw,
-        (c.numero_turno IS NOT NULL) AS es_turno,
-        c.numero_turno,
-        c.hora_llegada,
-        c.descuento_aplicado,
-        c.costo_aplicado,
-        NULL::text AS motivo
-    FROM consulta c
-    JOIN paciente p ON p.identificacion = c.id_paciente
-    JOIN medico m ON m.identificacion = c.id_medico
-    WHERE c.codigo_consulta = %s
-"""
+    """
+)
 
 
-def _normalizar_cita(row):
-    if not row:
+def _estado_bd(valor):
+    if not valor:
         return None
-    row = dict(row)
-    estado_raw = row.get("estado_raw")
-    row["estado"] = _estado_ui(estado_raw)
-    row.pop("estado_raw", None)
-    return row
-
-
-def _marcar_facturadas(rows):
-    # Marca como facturada en UI si tiene factura (estado FINALIZADA + factura existe).
-    if not rows:
-        return rows
-    ids = [r["id"] for r in rows]
-    if not ids:
-        return rows
-    fact = consultar_todos(
-        """
-        SELECT codigo_consulta
-        FROM factura
-        WHERE codigo_consulta = ANY(%s)
-        """,
-        (ids,),
-    )
-    fact_ids = {f["codigo_consulta"] for f in fact}
-    for r in rows:
-        if r.get("id") in fact_ids and r.get("estado") == "atendida":
-            r["estado"] = "facturada"
-    return rows
+    return _ESTADO_UI_A_BD.get(str(valor).strip().lower(), str(valor).strip().upper())
 
 
 def listar_citas(filtros=None):
-    """Lista citas/consultas con filtros opcionales.
+    """Lista consultas con filtros opcionales.
 
-    Filtros soportados: paciente_id, medico_id, fecha, estado, fecha_desde, fecha_hasta.
-    Consulta estatica: cada filtro opcional usa (%s IS NULL OR ...).
+    Args:
+        filtros (dict | None): paciente_id, medico_id, fecha, estado,
+            fecha_desde, fecha_hasta.
+    Returns:
+        list[dict]: consultas con los datos de paciente, medico y estado.
     """
     filtros = filtros or {}
     paciente_id = str(filtros["paciente_id"]) if filtros.get("paciente_id") else None
     medico_id = str(filtros["medico_id"]) if filtros.get("medico_id") else None
     fecha = filtros.get("fecha") or None
-    estado = filtros.get("estado") or None
-    fecha_desde = filtros.get("fecha_desde") or None
-    fecha_hasta = filtros.get("fecha_hasta") or None
-    estado_bd = _estado_bd(estado) if estado else None
-
-    # Sentencia completa y estatica (sin concatenacion dinamica).
-    sql = _SQL_LISTAR_CITAS
-    params = (
-        paciente_id, paciente_id,
-        medico_id, medico_id,
-        fecha, fecha,
-        estado_bd, estado_bd,
-        fecha_desde, fecha_desde,
-        fecha_hasta, fecha_hasta,
+    estado = _estado_bd(filtros.get("estado")) if filtros.get("estado") else None
+    desde = filtros.get("fecha_desde") or None
+    hasta = filtros.get("fecha_hasta") or None
+    return consultar_todos(
+        _SQL_LISTAR,
+        (
+            paciente_id, paciente_id,
+            medico_id, medico_id,
+            fecha, fecha,
+            estado, estado,
+            desde, desde,
+            hasta, hasta,
+        ),
     )
-    rows = consultar_todos(sql, params)
-    rows = [_normalizar_cita(r) for r in rows]
-    return _marcar_facturadas(rows)
 
 
 def obtener_cita(cita_id):
-    """Obtiene una consulta por codigo."""
-    row = consultar_uno(_SQL_OBTENER_CITA, (int(cita_id),))
-    row = _normalizar_cita(row)
-    if not row:
-        return None
-    fact = consultar_uno("SELECT numero FROM factura WHERE codigo_consulta = %s", (int(cita_id),))
-    if fact and row.get("estado") == "atendida":
-        row["estado"] = "facturada"
-    return row
-
-
-def _obtener_costo_tipo(codigo_tipo):
-    fila = consultar_uno("SELECT costo FROM tipo_consulta WHERE codigo = %s", (str(codigo_tipo),))
-    if fila:
-        return float(fila["costo"])
-    return 0.0
+    """Obtiene una consulta por su codigo."""
+    return consultar_uno(_BASE_CONSULTA + " WHERE c.codigo_consulta = %s", (int(cita_id),))
 
 
 def crear_cita(data):
-    """Crea una consulta (cita agendada)."""
-    paciente_id = str(data.get("paciente_id"))
-    medico_id = str(data.get("medico_id"))
+    """Agenda una consulta aplicando las reglas del modelo en un solo INSERT.
+
+    El INSERT ... SELECT hace tres cosas a la vez, todas dentro de la misma
+    transaccion:
+      1. Toma el costo base de `tipo_consulta` (3FN: no se hardcodea).
+      2. Toma el descuento del convenio vigente del paciente para ese tipo
+         (`descuento_convenio`), o 0 si no tiene.
+      3. Rechaza la insercion si el medico ya esta ocupado en esa fecha/hora.
+
+    Returns:
+        dict | None: None si el tipo de consulta no existe, si el medico esta
+        ocupado o si falta alguna FK.
+    """
+    paciente_id = str(data.get("paciente_id") or "").strip()
+    medico_id = str(data.get("medico_id") or "").strip()
     fecha = data.get("fecha")
     hora = data.get("hora")
-    tipo = str(data.get("tipo_consulta") or data.get("codigo_tipo") or "GENERAL")
-    estado = _estado_bd(data.get("estado") or "agendada")
-    costo = _obtener_costo_tipo(tipo)
-    if costo <= 0:
-        costo = 1.0
-    row = consultar_uno(
-        """
-        INSERT INTO consulta
-            (fecha, hora, estado, numero_turno, hora_llegada, descuento_aplicado, costo_aplicado,
-             id_paciente, id_medico, codigo_tipo)
-        VALUES (%s::date, %s::time, %s, NULL, NULL, 0, %s, %s, %s, %s)
-        RETURNING codigo_consulta
-        """,
-        (fecha, hora, estado, costo, paciente_id, medico_id, tipo),
-    )
-    return obtener_cita(row["codigo_consulta"]) if row else None
+    tipo = str(data.get("tipo_consulta") or data.get("codigo_tipo") or "").strip()
+    estado = _estado_bd(data.get("estado") or "agendada") or "PROGRAMADA"
+    if not (paciente_id and medico_id and fecha and hora and tipo):
+        return None
+
+    try:
+        with transaccion() as conn:
+            # Canda el espacio (medico, fecha, hora) mientras dura la transaccion.
+            consultar_uno_en(
+                conn,
+                "SELECT pg_advisory_xact_lock(hashtext(%s)) AS bloqueo",
+                ("espacio:" + medico_id + ":" + str(fecha) + ":" + str(hora),),
+            )
+            fila = consultar_uno_en(
+                conn,
+                """
+                INSERT INTO consulta
+                    (fecha, hora, estado, numero_turno, hora_llegada,
+                     descuento_aplicado, costo_aplicado, id_paciente, id_medico, codigo_tipo)
+                SELECT %s::date, %s::time, %s, NULL, NULL,
+                       COALESCE((
+                           SELECT dc.porcentaje
+                             FROM paciente_convenio pc
+                             JOIN convenio c ON c.codigo = pc.codigo_convenio
+                             JOIN descuento_convenio dc ON dc.codigo_convenio = c.codigo
+                            WHERE pc.id_paciente = %s
+                              AND dc.codigo_tipo = tc.codigo
+                              AND CURRENT_DATE BETWEEN c.fecha_inicio AND c.fecha_fin
+                            ORDER BY dc.porcentaje DESC, c.codigo
+                            LIMIT 1
+                       ), 0),
+                       tc.costo, %s, %s, tc.codigo
+                  FROM tipo_consulta tc
+                 WHERE (tc.codigo = %s OR LOWER(tc.nombre) = LOWER(%s))
+                   AND NOT EXISTS (
+                        SELECT 1
+                          FROM consulta c2
+                         WHERE c2.id_medico = %s
+                           AND c2.fecha = %s::date
+                           AND c2.hora = %s::time
+                           AND c2.estado <> 'CANCELADA'
+                   )
+                RETURNING codigo_consulta
+                """,
+                (
+                    fecha, hora, estado,
+                    paciente_id,
+                    paciente_id, medico_id,
+                    tipo, tipo,
+                    medico_id, fecha, hora,
+                ),
+            )
+    except psycopg2.IntegrityError:
+        return None
+    if not fila:
+        return None
+    return obtener_cita(fila["codigo_consulta"])
 
 
 def actualizar_estado_cita(cita_id, estado):
-    """Actualiza el estado de una consulta."""
+    """Cambia el estado de la consulta.
+
+    Al pasar a EN_CURSO se registra `hora_llegada` (el esquema la tiene) solo la
+    primera vez, con COALESCE.
+    """
     estado_bd = _estado_bd(estado)
-    if estado_bd == "EN_CURSO":
-        ejecutar(
-            """
-            UPDATE consulta
-               SET estado = %s,
-                   hora_llegada = COALESCE(hora_llegada, CURRENT_TIME)
-             WHERE codigo_consulta = %s
-            """,
-            (estado_bd, int(cita_id)),
-        )
-    else:
-        ejecutar(
-            "UPDATE consulta SET estado = %s WHERE codigo_consulta = %s",
-            (estado_bd, int(cita_id)),
-        )
+    if estado_bd is None:
+        return None
+    try:
+        if estado_bd == "EN_CURSO":
+            ejecutar(
+                """
+                UPDATE consulta
+                   SET estado = %s,
+                       hora_llegada = COALESCE(hora_llegada, CURRENT_TIME)
+                 WHERE codigo_consulta = %s
+                """,
+                (estado_bd, int(cita_id)),
+            )
+        else:
+            ejecutar(
+                "UPDATE consulta SET estado = %s WHERE codigo_consulta = %s",
+                (estado_bd, int(cita_id)),
+            )
+    except psycopg2.IntegrityError:
+        return None
     return obtener_cita(cita_id)
 
 
 def cancelar_cita(cita_id, motivo=None):
-    """Cancela una consulta. (motivo no existe en esquema nuevo, se ignora)."""
-    ejecutar(
-        "UPDATE consulta SET estado = 'CANCELADA' WHERE codigo_consulta = %s",
-        (int(cita_id),),
-    )
+    """Cancela una consulta.
+
+    El esquema no tiene columna para el motivo de cancelacion, por lo que el
+    parametro se conserva en la firma pero no se almacena.
+    """
+    try:
+        ejecutar(
+            "UPDATE consulta SET estado = 'CANCELADA' WHERE codigo_consulta = %s",
+            (int(cita_id),),
+        )
+    except psycopg2.IntegrityError:
+        return None
     return obtener_cita(cita_id)
 
 
 def existe_cruce_medico(medico_id, fecha, hora, excluir_cita_id=None):
-    """Verifica cruce de agenda para un medico (SQL estatico por caso)."""
+    """True si el medico ya tiene una consulta activa en esa fecha y hora."""
     if excluir_cita_id:
-        row = consultar_uno(
+        fila = consultar_uno(
             """
             SELECT 1 AS existe
-            FROM consulta
-            WHERE id_medico = %s
-              AND fecha = %s::date
-              AND hora = %s::time
-              AND estado <> 'CANCELADA'
-              AND codigo_consulta <> %s
-            LIMIT 1
+              FROM consulta
+             WHERE id_medico = %s
+               AND fecha = %s::date
+               AND hora = %s::time
+               AND estado <> 'CANCELADA'
+               AND codigo_consulta <> %s
+             LIMIT 1
             """,
             (str(medico_id), fecha, hora, int(excluir_cita_id)),
         )
     else:
-        row = consultar_uno(
+        fila = consultar_uno(
             """
             SELECT 1 AS existe
-            FROM consulta
-            WHERE id_medico = %s
-              AND fecha = %s::date
-              AND hora = %s::time
-              AND estado <> 'CANCELADA'
-            LIMIT 1
+              FROM consulta
+             WHERE id_medico = %s
+               AND fecha = %s::date
+               AND hora = %s::time
+               AND estado <> 'CANCELADA'
+             LIMIT 1
             """,
             (str(medico_id), fecha, hora),
         )
-    return bool(row)
+    return bool(fila)
 
 
 def existe_turno_dia(paciente_id, fecha, excluir_cita_id=None):
-    """Verifica si el paciente ya tiene consulta activa ese dia."""
+    """True si el paciente ya tiene consulta activa ese dia."""
     if excluir_cita_id:
-        row = consultar_uno(
+        fila = consultar_uno(
             """
             SELECT 1 AS existe
-            FROM consulta
-            WHERE id_paciente = %s
-              AND fecha = %s::date
-              AND estado <> 'CANCELADA'
-              AND codigo_consulta <> %s
-            LIMIT 1
+              FROM consulta
+             WHERE id_paciente = %s
+               AND fecha = %s::date
+               AND estado <> 'CANCELADA'
+               AND codigo_consulta <> %s
+             LIMIT 1
             """,
             (str(paciente_id), fecha, int(excluir_cita_id)),
         )
     else:
-        row = consultar_uno(
+        fila = consultar_uno(
             """
             SELECT 1 AS existe
-            FROM consulta
-            WHERE id_paciente = %s
-              AND fecha = %s::date
-              AND estado <> 'CANCELADA'
-            LIMIT 1
+              FROM consulta
+             WHERE id_paciente = %s
+               AND fecha = %s::date
+               AND estado <> 'CANCELADA'
+             LIMIT 1
             """,
             (str(paciente_id), fecha),
         )
-    return bool(row)
+    return bool(fila)
 
 
 def listar_citas_por_paciente(paciente_id, fecha=None, estado=None):
-    """Lista citas de un paciente con filtros opcionales."""
+    """Citas de un paciente con filtros opcionales."""
     filtros = {"paciente_id": paciente_id}
     if fecha:
         filtros["fecha"] = fecha
@@ -310,33 +338,89 @@ def listar_citas_por_paciente(paciente_id, fecha=None, estado=None):
 
 
 def crear_turno(data):
-    """Registra turno sin cita previa (walk-in)."""
-    paciente_id = str(data.get("paciente_id"))
-    medico_id = str(data.get("medico_id"))
+    """Asigna turno sin cita previa (walk-in).
+
+    `numero_turno` es unico por fecha (UNIQUE (fecha, numero_turno) de la BD):
+    se calcula MAX+1 bajo pg_advisory_xact_lock de la fecha, de forma que dos
+    recepciones no repartan el mismo turno. El turno nace EN_CURSO con su
+    hora de llegada.
+    """
+    paciente_id = str(data.get("paciente_id") or "").strip()
+    medico_id = str(data.get("medico_id") or "").strip()
     fecha = data.get("fecha")
     hora = data.get("hora")
-    tipo = str(data.get("tipo_consulta") or data.get("codigo_tipo") or "GENERAL")
-    costo = _obtener_costo_tipo(tipo)
-    if costo <= 0:
-        costo = 1.0
-    # numero_turno consecutivo por fecha.
-    fila = consultar_uno(
+    tipo = str(data.get("tipo_consulta") or data.get("codigo_tipo") or "").strip()
+    if not (paciente_id and medico_id and fecha and hora and tipo):
+        return None
+
+    try:
+        with transaccion() as conn:
+            consultar_uno_en(
+                conn,
+                "SELECT pg_advisory_xact_lock(hashtext(%s)) AS bloqueo",
+                ("turnos:" + str(fecha),),
+            )
+            fila = consultar_uno_en(
+                conn,
+                """
+                INSERT INTO consulta
+                    (fecha, hora, estado, numero_turno, hora_llegada,
+                     descuento_aplicado, costo_aplicado, id_paciente, id_medico, codigo_tipo)
+                SELECT %s::date, %s::time, 'EN_CURSO',
+                       (SELECT COALESCE(MAX(c3.numero_turno), 0) + 1
+                          FROM consulta c3 WHERE c3.fecha = %s::date),
+                       CURRENT_TIME,
+                       COALESCE((
+                           SELECT dc.porcentaje
+                             FROM paciente_convenio pc
+                             JOIN convenio c ON c.codigo = pc.codigo_convenio
+                             JOIN descuento_convenio dc ON dc.codigo_convenio = c.codigo
+                            WHERE pc.id_paciente = %s
+                              AND dc.codigo_tipo = tc.codigo
+                              AND CURRENT_DATE BETWEEN c.fecha_inicio AND c.fecha_fin
+                            ORDER BY dc.porcentaje DESC, c.codigo
+                            LIMIT 1
+                       ), 0),
+                       tc.costo, %s, %s, tc.codigo
+                  FROM tipo_consulta tc
+                 WHERE (tc.codigo = %s OR LOWER(tc.nombre) = LOWER(%s))
+                   AND NOT EXISTS (
+                        SELECT 1
+                          FROM consulta c2
+                         WHERE c2.id_medico = %s
+                           AND c2.fecha = %s::date
+                           AND c2.hora = %s::time
+                           AND c2.estado <> 'CANCELADA'
+                   )
+                RETURNING codigo_consulta
+                """,
+                (
+                    fecha, hora, fecha,
+                    paciente_id,
+                    paciente_id, medico_id,
+                    tipo, tipo,
+                    medico_id, fecha, hora,
+                ),
+            )
+    except psycopg2.IntegrityError:
+        return None
+    if not fila:
+        return None
+    return obtener_cita(fila["codigo_consulta"])
+
+
+def resumen_dia(fecha):
+    """Conteos del dia para el tablero de recepcion (agregados en la BD)."""
+    return consultar_uno(
         """
-        SELECT COALESCE(MAX(numero_turno), 0) + 1 AS next_turno
-        FROM consulta
-        WHERE fecha = %s::date
+        SELECT COUNT(*) AS total,
+               COUNT(*) FILTER (WHERE estado = 'PROGRAMADA') AS programadas,
+               COUNT(*) FILTER (WHERE estado = 'EN_CURSO') AS en_curso,
+               COUNT(*) FILTER (WHERE estado = 'FINALIZADA') AS finalizadas,
+               COUNT(*) FILTER (WHERE estado = 'CANCELADA') AS canceladas,
+               COUNT(*) FILTER (WHERE numero_turno IS NOT NULL) AS turnos
+          FROM consulta
+         WHERE fecha = %s::date
         """,
         (fecha,),
     )
-    next_turno = int(fila["next_turno"]) if fila else 1
-    row = consultar_uno(
-        """
-        INSERT INTO consulta
-            (fecha, hora, estado, numero_turno, hora_llegada, descuento_aplicado, costo_aplicado,
-             id_paciente, id_medico, codigo_tipo)
-        VALUES (%s::date, %s::time, 'EN_CURSO', %s, CURRENT_TIME, 0, %s, %s, %s, %s)
-        RETURNING codigo_consulta
-        """,
-        (fecha, hora, next_turno, costo, paciente_id, medico_id, tipo),
-    )
-    return obtener_cita(row["codigo_consulta"]) if row else None
