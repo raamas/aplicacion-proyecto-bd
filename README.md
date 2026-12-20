@@ -6,84 +6,108 @@ operativa del Centro Médico **Salud Vital**.
 ## Tecnologías
 
 - Python + Flask
-- Plantillas Jinja2
-- Bootstrap 5 (CDN)
-- PostgreSQL 15+ y psycopg2 (driver nativo)
-- Sin ORM, sin SQLite
+- Plantillas Jinja2 y Bootstrap 5 (CDN)
+- PostgreSQL 15+ y psycopg2 (driver nativo, sin ORM)
+- Esquema oficial: `salud_vital.sql` (DDL de 21 tablas)
 
 ## Estructura del proyecto
 
 ```
 app/
-  __init__.py              # fábrica de la app Flask
-  auth.py                  # autenticación (usuarios de prueba en archivo de config)
-  repo_provider.py         # selecciona backend: memoria o postgres
-  routes/                  # capa de rutas (controladores HTTP)
-    auth_routes.py
-    recepcion.py
-    admin.py
-    direccion.py
-  services/                # capa de lógica de negocio y reglas
-    pacientes_service.py
-    citas_service.py
-    facturacion_service.py
-    catalogos_service.py
-    medicos_service.py
-    reportes_service.py
-  repositories/            # capa de acceso a datos (PostgreSQL/psycopg2, sin ORM)
-    connection.py          # get_connection(): lee variables de entorno
-    _helpers.py            # parámetros %s, commit/rollback y normalización de tipos
+  __init__.py              # fábrica de la app, CSRF y context processors
+  auth.py                  # autenticación por roles
+  repo_provider.py         # selecciona el backend de repositorios
+  routes/                  # controladores HTTP (auth, recepcion, admin, direccion)
+  services/                # reglas de negocio
+  repositories/            # acceso a datos PostgreSQL con SQL explícito
+    connection.py          # get_connection() desde variables de entorno
+    _helpers.py            # %s, transacción y cierre de conexión
     pacientes_repo.py
     medicos_repo.py
     citas_repo.py
     facturacion_repo.py
     catalogos_repo.py
     reportes_repo.py
-  repositories_memory/     # implementación en memoria (misma interfaz) para navegar la app
-    store.py
-    pacientes_repo.py
-    medicos_repo.py
-    citas_repo.py
-    facturacion_repo.py
-    catalogos_repo.py
-    reportes_repo.py
+  repositories_memory/     # backend opcional con datos de prueba (misma interfaz)
   templates/               # vistas Jinja
   static/css/styles.css
+salud_vital.sql            # único esquema oficial (21 tablas)
 config.py                  # configuración por variables de entorno
-users_config.json          # usuarios de prueba (contraseñas cifradas)
+users_config.json          # usuarios de prueba con contraseñas cifradas
 run.py                     # punto de entrada
-sql/schema.sql             # DDL + datos de prueba + ajuste de secuencias
-PENDIENTES_SQL.md          # listado de funciones (hoy implementadas)
 ```
 
 ## Arquitectura
 
-- **Rutas** (`app/routes/`): reciben solicitudes HTTP y renderizan vistas.
-- **Servicios** (`app/services/`): aplican reglas de negocio.
-- **Repositorios** (`app/repositories/`): acceso a datos con SQL escrito a mano.
-  Cada función conserva su firma y docstring originales.
-- **Repositorios en memoria** (`app/repositories_memory/`): misma interfaz,
-  con datos de prueba, para navegar la app sin levantar PostgreSQL.
-- El backend activo se selecciona con `DATA_BACKEND` (`memory` o `postgres`).
-- `_helpers.py` es el único punto donde se abre la conexión: usa `%s` para
-  enlazar valores, `with conn:` para hacer explícita la transacción (COMMIT /
-  ROLLBACK) y convierte `DATE`/`TIME`/`NUMERIC` a los tipos que ya consumían
-  las vistas del backend memoria.
+- **Rutas** (`app/routes/`): reciben HTTP, validan formularios y renderizan vistas.
+- **Servicios** (`app/services/`): concentran las reglas de negocio.
+- **Repositorios** (`app/repositories/`): SQL estático escrito a mano, sin ORM.
+- `_helpers.py` abre la conexión con `RealDictCursor`, ejecuta dentro de
+  `with conn:` (COMMIT/ROLLBACK) y cierra siempre en `finally`. Normaliza
+  `NUMERIC`, `DATE`, `TIME` y `TIMESTAMP` a tipos que consumen las plantillas.
+- El backend por defecto es `postgres` (`DATA_BACKEND=postgres`). El backend
+  `memory` solo sirve para navegar la interfaz sin levantar PostgreSQL; el
+  modelo de datos oficial sigue siendo `salud_vital.sql`.
 
-## Reglas de negocio implementadas (capa de servicios)
+## Modelo de datos: 21 tablas
 
-- Categorías de paciente válidas: `afiliado`, `particular`, `convenio`.
-- No se permiten cruces de horario para un médico (misma fecha y hora).
-- Turno único por día para un paciente (no se agenda/asigna si ya tiene uno activo ese día).
-- No se pueden agregar cargos a una consulta facturada.
-- Una sola factura por consulta.
-- Descuento entre 0 y 100%.
-- Costos mayores que cero.
+| Tabla | Clave primaria | Relaciones / restricciones principales |
+|---|---|---|
+| `aseguradora` | `codigo` | `nombre UNIQUE` |
+| `empresa` | `nit` | `nombre NOT NULL` |
+| `tipo_consulta` | `codigo` | `nombre UNIQUE`; `costo > 0`; `duracion_minutos > 0` |
+| `especialidad` | `codigo` | `nombre UNIQUE` |
+| `servicio` | `codigo` | `nombre UNIQUE`; `costo > 0` |
+| `paciente` | `identificacion` | `categoria IN ('AFILIADO','PARTICULAR','CONVENIO')`; `id_codeudor` → `paciente` |
+| `medico` | `identificacion` | `registro_medico UNIQUE`; `id_supervisor` → `medico` |
+| `empresa_telefono` | `(nit, telefono)` | PK compuesta; `nit` → `empresa` |
+| `convenio` | `codigo` | `nit_empresa` → `empresa`; `fecha_fin >= fecha_inicio` |
+| `paciente_telefono` | `(id_paciente, telefono)` | PK compuesta; `id_paciente` → `paciente` |
+| `afiliado` | `id_paciente` | `codigo_aseguradora` → `aseguradora`; `UNIQUE(codigo_aseguradora, numero_afiliacion)` |
+| `medico_telefono` | `(id_medico, telefono)` | PK compuesta; `id_medico` → `medico` |
+| `medico_especialidad` | `(id_medico, codigo_especialidad)` | PK compuesta; tabla puente médico/especialidad |
+| `horario` | `(id_medico, consecutivo)` | PK compuesta; `dia` 1..7; `hora_fin > hora_inicio`; `UNIQUE(id_medico, dia, hora_inicio)` y `UNIQUE(id_medico, dia, hora_fin)` |
+| `convenio_beneficio` | `(codigo_convenio, beneficio)` | PK compuesta; `codigo_convenio` → `convenio` |
+| `descuento_convenio` | `(codigo_convenio, codigo_tipo)` | PK compuesta; `porcentaje` 0..100 |
+| `paciente_convenio` | `id_paciente` | `codigo_convenio` → `convenio`; `UNIQUE(codigo_convenio, codigo_carnet)` |
+| `consulta` | `codigo_consulta` (IDENTITY) | `estado IN ('PROGRAMADA','EN_CURSO','FINALIZADA','CANCELADA')`; `UNIQUE(fecha, numero_turno)`; FK a paciente, médico y tipo de consulta |
+| `cargo` | `(codigo_consulta, consecutivo)` | PK compuesta; `cantidad > 0`; `precio_unitario > 0` |
+| `factura` | `numero` (IDENTITY) | `codigo_consulta UNIQUE` → `consulta` |
+| `deuda` | `numero_factura` | PK y FK → `factura`; `valor > 0`; `estado IN ('PENDIENTE','PAGADA')` |
+
+### Adaptación entre la UI y el esquema
+
+- Las claves textuales (`codigo`, `identificacion`, `numero`) se manejan como
+  cadenas; solo `codigo_consulta` y `factura.numero` son enteros.
+- La UI expone alias compatibles: `id = codigo/identificacion/numero`,
+  `nombre/nombres`, `apellido/apellidos`.
+- IDs compuestos para la interfaz: `horario.id = "id_medico:consecutivo"`,
+  `descuento.id = "codigo_convenio:codigo_tipo"`,
+  `cargo.id = "codigo_consulta:consecutivo"`.
+- Estados de `consulta` en BD (MAYÚSCULAS) se muestran en minúsculas:
+  `PROGRAMADA → agendada`, `EN_CURSO → en_curso`,
+  `FINALIZADA → atendida` (o `facturada` si existe factura),
+  `CANCELADA → cancelada`.
+- El precio de la consulta vive en `tipo_consulta`; los descuentos de convenio
+  viven en `descuento_convenio` y se aplican según `paciente_convenio` y la
+  vigencia de `convenio`.
+
+## Reglas de negocio implementadas
+
+- Categorías de paciente válidas: `AFILIADO`, `PARTICULAR`, `CONVENIO`.
+- Un médico no puede tener dos consultas activas en la misma fecha y hora.
+- Un paciente no puede tener dos consultas activas el mismo día.
+- Disponibilidad: horario del médico por día (`1=lunes..7=domingo`) y sin cruce
+  con consultas activas.
+- No se pueden agregar cargos a una consulta ya facturada; una consulta tiene
+  como máximo una factura.
+- La deuda se asocia obligatoriamente a una factura (`deuda.numero_factura`).
+- Porcentajes entre 0 y 100; costos, cantidades y montos mayores que cero.
 
 ## Usuarios de prueba
 
-Las contraseñas están almacenadas cifradas (hash) en `users_config.json`.
-No hay tabla de usuarios en el modelo de datos.
+Las contraseñas están cifradas (hash) en `users_config.json`. No hay tabla de
+usuarios en `salud_vital.sql`.
 
 | Rol | Usuario | Contraseña |
 |---|---|---|
@@ -97,10 +121,8 @@ No hay tabla de usuarios en el modelo de datos.
 
    ```bash
    python -m venv .venv
-   # Windows (cmd)
-   .venv\Scripts\activate
-   # Windows (PowerShell)
-   .venv\Scripts\Activate.ps1
+   .venv\Scripts\activate          # Windows (cmd)
+   .venv\Scripts\Activate.ps1      # Windows (PowerShell)
    ```
 
 2. Instalar dependencias:
@@ -109,7 +131,7 @@ No hay tabla de usuarios en el modelo de datos.
    pip install -r requirements.txt
    ```
 
-3. Configurar variables de entorno:
+3. Copiar la configuración de ejemplo y ajustarla:
 
    ```bash
    copy .env.example .env
@@ -117,196 +139,93 @@ No hay tabla de usuarios en el modelo de datos.
 
    Variables relevantes:
 
-   - `DATA_BACKEND=memory` (por defecto) usa datos de prueba en memoria.
-   - `DATA_BACKEND=postgres` usa `app/repositories/` (SQL implementado).
-   - `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` para PostgreSQL.
-   - `SECRET_KEY` clave de sesión Flask.
+   - `DATA_BACKEND=postgres` (por defecto) usa `app/repositories/`.
+   - `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`.
+   - `SECRET_KEY`: clave de sesión; debe definirse en el entorno.
+   - `FLASK_DEBUG=1` activa el modo depuración; por defecto está desactivado.
 
-4. Crear la base de datos y cargar el esquema (solo la primera vez, o para
-   reiniciar con datos limpios):
+4. Crear la base y cargar **únicamente** `salud_vital.sql`:
 
    ```bash
    createdb -h localhost -U postgres salud_vital
-   psql -h localhost -U postgres -d salud_vital -f sql/schema.sql
+   psql -h localhost -U postgres -d salud_vital -f salud_vital.sql
    ```
 
-   El script elimina y recrea las 13 tablas, inserta los datos de prueba del
-   backend memoria y corrige las secuencias `SERIAL` para que los próximos
-   `INSERT` no colisionen con los id sembrados.
+   El archivo contiene solo DDL dentro de `BEGIN;` / `COMMIT;`: crea las 21
+   tablas con sus PK, FK, `CHECK` y `UNIQUE`. No incluye datos semilla; cargue
+   catálogos y registros de prueba según su entorno.
 
-5. Activar el backend SQL en `.env`:
-
-   ```env
-   DATA_BACKEND=postgres
-   ```
-
-6. Ejecutar la aplicación:
+5. Ejecutar la aplicación:
 
    ```bash
    python run.py
    ```
 
-7. Abrir en el navegador: [http://127.0.0.1:5000](http://127.0.0.1:5000)
+6. Abrir [http://127.0.0.1:5000](http://127.0.0.1:5000).
 
 ## Funcionalidades por perfil
 
 ### Recepcionista
-- Registrar y actualizar pacientes.
-- Listar médicos disponibles por especialidad, fecha y hora.
-- Consultar costos y descuentos.
-- Calcular total por identificación y tipo de consulta.
-- Agendar y cancelar citas.
-- Registrar llegada (estado "en curso").
-- Asignar turno sin cita.
-- Cargar servicios a una consulta.
-- Generar factura.
-- Registrar deuda.
+
+- Registrar y actualizar pacientes por identificación.
+- Buscar médicos disponibles por especialidad, fecha y hora.
+- Consultar tipos de consulta, descuentos por convenio y convenios vigentes.
+- Calcular el total de una consulta con el descuento del convenio del paciente.
+- Agendar consultas, asignar turnos, registrar llegada, cancelar y marcar
+  consultas como atendidas.
+- Cargar servicios adicionales (`cargo`) y generar facturas.
+- Registrar deudas asociadas a facturas.
 
 ### Administrador
-- CRUD de tarifas, convenios, descuentos/beneficios, médicos, horarios,
-  especialidades, aseguradoras y servicios.
+
+- CRUD de especialidades, aseguradoras, convenios, descuentos por convenio,
+  servicios, tipos de consulta, médicos y horarios con PK compuesta.
 
 ### Dirección
+
 - Consulta de servicios y especialidades.
-- Citas por paciente (filtro por fecha y estado).
+- Consultas por paciente con filtros de fecha y estado.
 - Ingresos mensuales por servicios adicionales.
-- Ocupación de médicos.
-- Servicios más solicitados.
-- Tasa de cancelación.
+- Ocupación de médicos, servicios más solicitados y tasa de cancelación.
 
-## Implementación SQL
+## Implementación SQL y seguridad
 
-Las 70 funciones listadas en [`PENDIENTES_SQL.md`](PENDIENTES_SQL.md) quedaron
-implementadas en `app/repositories/` con PostgreSQL + psycopg2.
+- **Sin concatenación dinámica**: todas las sentencias son completas y estáticas;
+  cada valor viaja como parámetro `%s`. Los filtros opcionales usan el patrón
+  `(%s IS NULL OR columna = %s)`.
+- **Transacciones**: `with conn:` hace COMMIT al terminar y ROLLBACK ante error;
+  `finally: conn.close()` garantiza el cierre.
+- **Operaciones compuestas**: la generación de factura actualiza `consulta`
+  (costo/descuento/estado) e inserta `factura` en pasos transaccionales;
+  la interfaz conserva las firmas públicas de los repositorios.
+- **Integridad en BD**: las FK y los `CHECK`/`UNIQUE` de `salud_vital.sql`
+  respaldan las reglas de negocio; no se duplica la lógica en la base.
+- **CSRF**: token en sesión, campo oculto `_csrf_token` en todos los formularios
+  POST y cabecera `X-CSRF-Token` como alternativa para clientes HTTP.
+- **Debug**: `FLASK_DEBUG=1` lo habilita explícitamente; por defecto `False`.
+  `SECRET_KEY` se lee del entorno (con respaldo solo para desarrollo local).
 
-### Seguridad y transacciones
+## Verificación
 
-- **Cero concatenación de datos del usuario**: todos los valores viajan como
-  parámetros `%s`. Los filtros dinámicos (`listar_citas`) y los `UPDATE`
-  parciales (`_helpers.actualizar_fila`) solo concatenan identificadores
-  escritos en el propio código (whitelist), nunca texto recibido del exterior.
-- **Transacciones explícitas**: cada llamada a un repositorio ejecuta
-  `with conn:`, por lo que hace COMMIT al terminar y ROLLBACK si psycopg2 lanza
-  una excepción; la conexión se cierra siempre en un bloque `finally`.
-- **Operaciones compuestas**: flujos como *factura + cambio de estado* o
-  *llegada + turno* se realizan desde la capa de servicios mediante varias
-  llamadas atómicas al repositorio. La firma pública de cada función no
-  recibe una conexión externa (fue definida así en el enunciado); si se desea
-  unir varias sentencias en una sola transacción, el punto de extensión es
-  `_helpers.py`, que ya concentra la apertura/cierre de conexiones.
-- **Integridad en BD**: el índice único parcial
-  `uq_citas_medico_fecha_hora_activas` impide dos citas activas de un médico en
-  el mismo espacio, pero permite reagendar una cita cancelada. Las FK usan
-  `RESTRICT` donde el histórico no debe borrarse y `ON DELETE SET NULL` donde
-  el dato es opcional (aseguradora/especialidad).
+```bash
+python -m compileall -q app config.py run.py
+python -c "from app import create_app; app=create_app(); print(len(list(app.url_map.iter_rules())))"
+```
 
-### Índices
+Además, los repositorios se revisan con un cursor falso que comprueba que los
+valores de entrada nunca aparecen en el texto SQL. Si `pglast` está instalado,
+las sentencias capturadas se validan sintácticamente sustituyendo `%s` por un
+literal.
 
-Además de los índices implícitos de las PK/UNIQUE, `sql/schema.sql` crea
-índices sobre `citas(fecha)`, `citas(estado)`, `citas(paciente_id, fecha)`,
-`citas(medico_id, fecha)`, `cargos(cita_id)`, `cargos(servicio_id)`,
-`facturas(paciente_id)`, `deudas(paciente_id)`, `medicos(especialidad_id)`,
-`horarios(medico_id, dia_semana)` y `pacientes(categoria)`. Son exactamente
-las columnas que aparecen en los `WHERE`/`JOIN` de repositorios y reportes.
+## Guion breve para sustentación (demo ≤ 10 min)
 
-### Normalización (1FN / 2FN / 3FN por relación)
-
-- **1FN**: ninguna celda contiene grupos repetitivos. Los servicios adicionales
-  de una consulta no se guardan como una lista en `CITAS`, sino como filas en
-  `CARGOS`; las especialidades, aseguradoras y catálogos tienen un valor
-  atómico por columna.
-- **2FN**: todas las claves primarias son de una sola columna (`id`), así que
-  no existen dependencias parciales. En `CARGOS`, el precio se toma de
-  `SERVICIOS` y la fecha de `CITAS` en lugar de duplicarse en la tabla.
-- **3FN**: los atributos descriptivos se guardan una sola vez y se referencian
-  por FK: `MEDICOS.especialidad_id → ESPECIALIDADES`,
-  `PACIENTES.aseguradora_id → ASEGURADORAS`,
-  `CONVENIOS.aseguradora_id → ASEGURADORAS`,
-  `HORARIOS.medico_id → MEDICOS` (entidad débil),
-  `CITAS.paciente_id/medico_id → PACIENTES/MEDICOS`,
-  `FACTURAS.cita_id → CITAS`, `CARGOS.servicio_id → SERVICIOS`,
-  `DEUDAS.factura_id → FACTURAS`. `medico_nombre`, `paciente_nombre` y
-  `servicio_nombre` que devuelven los repositorios son **proyecciones calculadas
-  en el SELECT** (JOIN), nunca columnas almacenadas.
-
-### Guion breve para la sustentación (demo ≤ 10 min)
-
-1. Mostrar `sql/schema.sql`: tipos, PK/FK, `CHECK`, `UNIQUE`, índices y seeds.
-2. Explicar el cambio de `DATA_BACKEND=memory` a `postgres` y recargar la app.
-3. Recepcionista: buscar paciente por identificación, consultar disponibilidad,
-   agendar cita y registrar llegada.
-4. Administrador: cambiar una tarifa y un descuento; verificar que el cálculo
-   del recepcionista refleja el cambio.
-5. Facturación: cargar un servicio adicional, generar factura y registrar deuda.
+1. Mostrar `salud_vital.sql`: 21 tablas, PK compuestas, `CHECK`, `UNIQUE` y FK.
+2. Explicar el cambio a `DATA_BACKEND=postgres` y recargar la aplicación.
+3. Recepcionista: buscar paciente, consultar disponibilidad, agendar y registrar
+   llegada.
+4. Administrador: cambiar un tipo de consulta y un descuento por convenio;
+   verificar que el cálculo del recepcionista refleja el cambio.
+5. Facturación: cargar un servicio, generar factura y registrar deuda.
 6. Dirección: ejecutar los cinco reportes con y sin filtros de fecha.
 7. Señalar en `_helpers.py` un `%s` y el `with conn:` para defender
    parametrización y transacciones.
-
-### Mapeo MER → esquema relacional
-
-| Tabla | Columnas (tipo) | PK | FK / UNIQUE / CHECK relevantes |
-|---|---|---|---|
-| `especialidades` | `id SERIAL`, `nombre VARCHAR(120)`, `descripcion TEXT`, `activa BOOLEAN NOT NULL` | `id` | `nombre UNIQUE` |
-| `aseguradoras` | `id SERIAL`, `nombre VARCHAR(120)`, `telefono VARCHAR(30)`, `activa BOOLEAN NOT NULL` | `id` | `nombre UNIQUE` |
-| `convenios` | `id SERIAL`, `nombre VARCHAR(120)`, `aseguradora_id INTEGER`, `descuento_porcentaje NUMERIC(5,2)`, `condiciones TEXT`, `activo BOOLEAN NOT NULL` | `id` | FK → `aseguradoras` (`SET NULL`); `CHECK 0..100` |
-| `descuentos` | `id SERIAL`, `nombre VARCHAR(120)`, `porcentaje NUMERIC(5,2)`, `categoria_aplicable VARCHAR(20)`, `activo BOOLEAN NOT NULL` | `id` | `CHECK 0..100`; `CHECK categoria IN (...)` |
-| `servicios` | `id SERIAL`, `nombre VARCHAR(120)`, `costo NUMERIC(14,2)`, `activo BOOLEAN NOT NULL` | `id` | `nombre UNIQUE`; `CHECK costo >= 0` |
-| `medicos` | `id SERIAL`, `nombre VARCHAR(80) NOT NULL`, `apellido VARCHAR(80) NOT NULL`, `especialidad_id INTEGER`, `activo BOOLEAN NOT NULL` | `id` | FK → `especialidades` (`SET NULL`) |
-| `horarios` | `id SERIAL`, `medico_id INTEGER NOT NULL`, `dia_semana SMALLINT NOT NULL`, `hora_inicio TIME NOT NULL`, `hora_fin TIME NOT NULL` | `id` | FK → `medicos` (`CASCADE`); `UNIQUE(medico_id,dia_semana,hora_inicio,hora_fin)`; `CHECK 0..6`; `CHECK hora_fin > hora_inicio` |
-| `pacientes` | `id SERIAL`, `identificacion VARCHAR(40) NOT NULL`, `nombre/apellido VARCHAR(80) NOT NULL`, `telefono VARCHAR(30)`, `correo VARCHAR(120)`, `categoria VARCHAR(20) NOT NULL`, `aseguradora_id INTEGER`, `activo BOOLEAN NOT NULL` | `id` | `identificacion UNIQUE`; FK → `aseguradoras` (`SET NULL`); `CHECK categoria IN (...)` |
-| `tarifas` | `id SERIAL`, `tipo_consulta VARCHAR(40) NOT NULL`, `categoria_paciente VARCHAR(20) NOT NULL`, `costo NUMERIC(14,2) NOT NULL`, `descripcion TEXT` | `id` | `UNIQUE(tipo_consulta,categoria_paciente)`; `CHECK categoria IN (...)`; `CHECK costo >= 0` |
-| `citas` | `id SERIAL`, `paciente_id/medico_id INTEGER NOT NULL`, `fecha DATE NOT NULL`, `hora TIME NOT NULL`, `tipo_consulta VARCHAR(40) NOT NULL`, `estado VARCHAR(20) NOT NULL`, `motivo TEXT`, `es_turno BOOLEAN NOT NULL`, `motivo_cancelacion TEXT` | `id` | FK → `pacientes`/`medicos` (`RESTRICT`); `CHECK estado IN (...)`; índice único parcial sobre `(medico_id,fecha,hora)` donde `estado <> 'cancelada'` |
-| `facturas` | `id SERIAL`, `cita_id/paciente_id INTEGER NOT NULL`, `fecha DATE NOT NULL`, `subtotal/descuento_valor/total NUMERIC(14,2) NOT NULL`, `descuento_porcentaje NUMERIC(5,2) NOT NULL`, `estado VARCHAR(20) NOT NULL` | `id` | `cita_id UNIQUE`; FK → `citas`/`pacientes` (`RESTRICT`); `CHECK 0..100`; `CHECK estado IN (...)` |
-| `cargos` | `id SERIAL`, `cita_id/servicio_id INTEGER NOT NULL`, `cantidad INTEGER NOT NULL`, `precio_unitario NUMERIC(14,2) NOT NULL` | `id` | FK → `citas` (`CASCADE`)/`servicios` (`RESTRICT`); `CHECK cantidad > 0`; `CHECK precio >= 0` |
-| `deudas` | `id SERIAL`, `paciente_id INTEGER NOT NULL`, `factura_id INTEGER`, `monto NUMERIC(14,2) NOT NULL`, `estado VARCHAR(20) NOT NULL`, `fecha DATE NOT NULL DEFAULT CURRENT_DATE` | `id` | FK → `pacientes` (`RESTRICT`)/`facturas` (`SET NULL`); `CHECK monto > 0`; `CHECK estado IN (...)` |
-
-### Preguntas probables de sustentación
-
-1. **¿Por qué no usaron ORM?** Es restricción del curso y permite escribir,
-   explicar y ajustar cada sentencia: índices, `FILTER`, `EXISTS` y transacciones
-   quedan visibles. El driver es el nativo `psycopg2`.
-2. **¿Cómo evitan la inyección SQL?** Los valores siempre se enlazan con `%s`.
-   Los filtros dinámicos y los `UPDATE` parciales usan whitelist de
-   identificadores definidos en el código; el dato del usuario nunca entra al
-   texto de la consulta (ver `_helpers.actualizar_fila`).
-3. **¿Cómo evitan que un médico tenga dos citas en el mismo espacio?** La capa
-   de servicios llama a `existe_cruce_medico` y la BD lo respalda con un índice
-   único **parcial** que ignora las canceladas, permitiendo reagendar.
-4. **¿Por qué un turno sin cita se guarda en `CITAS`?** Es la misma entidad
-   temporal; `es_turno = TRUE` lo distingue. Evita duplicar reglas de cruce y
-   turno único en dos tablas.
-5. **¿Cómo se calcula el total de una factura?** El servicio toma la tarifa
-   vigente por `(tipo_consulta, categoría)`, suma los `CARGOS` de la cita y
-   aplica el descuento. Los repositorios solo entregan los datos atómicos; la
-   regla de negocio vive en `services/`.
-6. **¿Por qué `eliminar_medico` no borra la fila?** Por las FK de `citas` y
-   `horarios`: desactivar conserva el histórico. Es lo que permite la firma
-   "Elimina o desactiva".
-7. **¿Cómo se calculan ocupación y tasa de cancelación?** Con `COUNT(*) FILTER
-   (WHERE ...)` en una sola sentencia; los médicos sin citas aparecen con
-   ceros gracias al `LEFT JOIN`.
-8. **¿Para qué sirven los índices?** Para las columnas usadas en `WHERE` y
-   `JOIN`: fecha/estado/paciente/médico en citas, cita/servicio en cargos, etc.
-
-### Correcciones de la primera entrega
-
-> Completar esta tabla con los ajustes reales del equipo (qué se corrigió,
-> por qué y en qué archivo). No se inventan entradas: dependen del feedback
-> recibido en la primera entrega.
-
-| Qué se corrigió | Por qué | Ubicación |
-|---|---|---|
-| *(por completar por el equipo)* | | |
-
-### Supuestos
-
-- Motor elegido: **PostgreSQL 15+**; lenguaje/driver: **Python + psycopg2**.
-- Credenciales por defecto documentadas en `.env.example`
-  (`postgres` / `changeme` / base `salud_vital`); ajustarlas en `.env` local.
-- Los usuarios siguen en `users_config.json` (no se creó tabla de usuarios).
-- `eliminar_medico` desactiva al médico (`activo = FALSE`) en vez de borrarlo,
-  para conservar citas e horarios históricos; el resto de `eliminar_*` sí hacen
-  `DELETE` y respetan las FK definidas en el esquema.
-- No se dispuso de un servidor PostgreSQL en el entorno de desarrollo: la
-  verificación fue estática (compilación + 72 llamadas simuladas con un cursor
-  falso que comprueba que ningún valor del usuario aparece en el SQL).
