@@ -12,13 +12,9 @@ class Config:
     if not SECRET_KEY:
         SECRET_KEY = "dev-secret-change-me"
 
-    # Conexion PostgreSQL (usada con DATA_BACKEND=postgres)
+    # Conexion PostgreSQL (unica fuente de datos; esquema salud_vital.sql)
     DB_HOST = os.getenv("DB_HOST", "localhost")
     DB_PORT = int(os.getenv("DB_PORT", "5432"))
     DB_NAME = os.getenv("DB_NAME", "salud_vital")
     DB_USER = os.getenv("DB_USER", "postgres")
     DB_PASSWORD = os.getenv("DB_PASSWORD", "")
-
-    # "memory" = datos de prueba en memoria; "postgres" = repositorios SQL
-    # Por defecto postgres porque el esquema oficial es salud_vital.sql.
-    DATA_BACKEND = os.getenv("DATA_BACKEND", "postgres")

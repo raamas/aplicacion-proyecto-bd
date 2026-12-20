@@ -1,8 +1,7 @@
-"""Capa de acceso a datos.
+"""Capa de acceso a datos: PostgreSQL (psycopg2) sobre el esquema salud_vital.sql.
 
-Por defecto la aplicación usa `app.repositories_memory` (datos de prueba).
-Las funciones en este paquete son la interfaz canónica implementada en SQL
-(ver PENDIENTES_SQL.md y sql/schema.sql).
+Unico backend. Las sentencias estan escritas a mano (sin ORM) y usan
+parametros %s. Ver sql helpers en _helpers.py y el esquema en salud_vital.sql.
 """
 
 from app.repositories import (
@@ -14,7 +13,7 @@ from app.repositories import (
     reportes_repo,
 )
 
-# Mapa de nombre -> módulo para selección por backend.
+# Mapa de nombre -> modulo para seleccion por dominio.
 SQL_REPOS = {
     "pacientes": pacientes_repo,
     "medicos": medicos_repo,
@@ -25,39 +24,11 @@ SQL_REPOS = {
 }
 
 
-def init_repositories(backend_name):
-    """Selecciona el backend activo. 'memory' usa datos de prueba; cualquier
-    otro valor deja disponibles los módulos SQL implementados."""
-    # La selección real la consumen los servicios a través de get_repos().
-    # Se guarda el nombre para referencia.
+def init_repositories(backend_name=None):
+    """Referencia historica: hoy no hay alternativas de backend."""
     return backend_name
 
 
 def get_repos(backend_name=None):
-    """Retorna el paquete de repositorios activo según el backend."""
-    if backend_name == "postgres":
-        from app.repositories import (
-            pacientes_repo,
-            medicos_repo,
-            citas_repo,
-            facturacion_repo,
-            catalogos_repo,
-            reportes_repo,
-        )
-    else:
-        from app.repositories_memory import (
-            pacientes_repo,
-            medicos_repo,
-            citas_repo,
-            facturacion_repo,
-            catalogos_repo,
-            reportes_repo,
-        )
-    return {
-        "pacientes": pacientes_repo,
-        "medicos": medicos_repo,
-        "citas": citas_repo,
-        "facturacion": facturacion_repo,
-        "catalogos": catalogos_repo,
-        "reportes": reportes_repo,
-    }
+    """Retorna el paquete de repositorios SQL."""
+    return dict(SQL_REPOS)

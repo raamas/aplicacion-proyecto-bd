@@ -25,7 +25,7 @@ def create_app(config_class=Config):
         return {"csrf_token": session.get("csrf_token", "")}
 
     from app.repo_provider import configure as configure_repos
-    configure_repos(app.config["DATA_BACKEND"])
+    configure_repos()
 
     from app.routes.auth_routes import auth_bp
     from app.routes.recepcion import recepcion_bp

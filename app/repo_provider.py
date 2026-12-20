@@ -1,39 +1,32 @@
-"""Selecciona el backend de repositorios (memoria o SQL).
+"""Selecciona el modulo de repositorio activo por dominio.
 
-Los servicios usan `repo('pacientes')` etc. para obtener el módulo activo.
-Esto permite que la app funcione con datos de prueba en memoria y que se
-active PostgreSQL (app/repositories/) con DATA_BACKEND=postgres.
+Unica fuente de verdad: PostgreSQL con el esquema oficial `salud_vital.sql`.
+Antes existio un backend en memoria (`app/repositories_memory/`) que modelaba
+una version anterior del esquema (tabla `tarifas`, `cita.motivo`,
+`paciente.correo`). Se elimino para que no hubiera dos modelos conviviendo:
+ahora las pantallas solo pueden mostrar lo que la BD realmente guarda.
+
+Para datos de demo use `salud_vital_datos.sql`.
 """
 
 _repos = {}
 
 
-def configure(backend_name="memory"):
-    """Configura el backend activo.
+def configure(backend_name=None):
+    """Carga los repositorios SQL de app/repositories/.
 
     Args:
-        backend_name: "memory" para datos de prueba en memoria,
-            "postgres" para usar los módulos SQL en app/repositories/.
+        backend_name: ignorado; se conserva para no romper llamadores antiguos.
     """
     global _repos
-    if backend_name == "postgres":
-        from app.repositories import (
-            pacientes_repo,
-            medicos_repo,
-            citas_repo,
-            facturacion_repo,
-            catalogos_repo,
-            reportes_repo,
-        )
-    else:
-        from app.repositories_memory import (
-            pacientes_repo,
-            medicos_repo,
-            citas_repo,
-            facturacion_repo,
-            catalogos_repo,
-            reportes_repo,
-        )
+    from app.repositories import (
+        pacientes_repo,
+        medicos_repo,
+        citas_repo,
+        facturacion_repo,
+        catalogos_repo,
+        reportes_repo,
+    )
 
     _repos = {
         "pacientes": pacientes_repo,
@@ -46,7 +39,7 @@ def configure(backend_name="memory"):
 
 
 def repo(name):
-    """Retorna el módulo de repositorio activo por nombre.
+    """Retorna el modulo de repositorio activo por nombre.
 
     Args:
         name: uno de 'pacientes', 'medicos', 'citas', 'facturacion',
@@ -55,5 +48,5 @@ def repo(name):
         Módulo con las funciones del repositorio solicitado.
     """
     if not _repos:
-        configure("memory")
+        configure()
     return _repos[name]

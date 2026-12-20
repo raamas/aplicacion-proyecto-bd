@@ -1,3 +1,41 @@
+-- ============================================================================
+-- Centro Médico "Salud Vital" - Esquema relacional (PostgreSQL 15+)
+-- Universidad del Valle, Sede Tuluá - Bases de Datos
+-- ============================================================================
+-- Carga limpia (el script esta en una transaccion):
+--   psql -h localhost -U postgres -d salud_vital -f salud_vital.sql
+-- Datos de prueba:
+--   psql -h localhost -U postgres -d salud_vital -f salud_vital_datos.sql
+--
+-- 21 relaciones organizadas por capas:
+--   Catalogos ............. aseguradora, empresa, tipo_consulta, especialidad,
+--                           servicio
+--   Personas .............. paciente, medico  (con relaciones reflexivas:
+--                           paciente.id_codeudor y medico.id_supervisor)
+--   Multivaluados ......... paciente_telefono, medico_telefono, empresa_telefono
+--   Subtipos de paciente .. afiliado (AFILIADO), paciente_convenio (CONVENIO)
+--   Convenios ............. convenio, convenio_beneficio, descuento_convenio
+--   Clinica ............... horario (entidad debil de medico), consulta, cargo
+--   Facturacion ........... factura, deuda
+--
+-- Decisiones de diseno defendibles:
+--   * Claves primarias naturales (VARCHAR) para catalogos y personas; los
+--     codigos son datos de negocio, no secuencias anonimas.
+--   * Claves compuestas donde la identidad es relativa al dueno:
+--     horario(id_medico, consecutivo), cargo(codigo_consulta, consecutivo),
+--     descuento_convenio(codigo_convenio, codigo_tipo) y los multivaluados.
+--   * 1FN: los telefonos y beneficios, que admiten varios valores, salen a
+--     tablas propias en lugar de repetirse en una columna.
+--   * 3FN: el costo vive en tipo_consulta y en servicio; la consulta guarda el
+--     costo_aplicado y el descuento_aplicado de ESE dia (snapshot de la
+--     transaccion), y la factura no repite importes: se derivan.
+--   * Integridad: CHECK para dominios (categoria, estado, porcentajes 0..100,
+--     duracion/costo/valor > 0, dias 1..7, vigencia, reflexivas no autorreferidas),
+--     UNIQUE para alternative keys (registro_medico, nombre de catalogos,
+--     (fecha, numero_turno), factura.codigo_consulta) y ON DELETE implicito
+--     RESTRICT para proteger el historico.
+-- ============================================================================
+
 BEGIN;
 CREATE TABLE aseguradora (
     codigo  VARCHAR(10)  PRIMARY KEY,
